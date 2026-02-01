@@ -2,7 +2,7 @@
 
 AI-powered Gmail inbox monitoring that identifies tech/AI newsletters using Gemini 2.0 Flash.
 
-**Current Status:** 🏗️ In Development - Foundation & Storage Complete (Phases 0-2)
+**Current Status:** 🏗️ In Development - Foundation, Storage & Gmail Client Complete (Phases 0-3)
 
 ---
 
@@ -16,17 +16,19 @@ uv sync
 cp .env.example .env
 # Edit .env with your credentials (see Prerequisites below)
 
-# 3. Run tests (storage layer)
-uv run python -m tests.test_storage
+# 3. Run tests
+uv run python -m tests.test_storage       # Phase 2: Storage layer
+uv run python -m tests.test_gmail_client  # Phase 3: Gmail IMAP
 ```
 
-**Note:** Full email monitoring (Phases 3-7) not yet implemented. Current functionality:
-- ✅ Configuration management
-- ✅ Database layer with SQLAlchemy
-- ✅ Newsletter storage and retrieval
-- ✅ Timestamp tracking for incremental processing
-- 🔨 Gmail IMAP client (coming in Phase 3)
+**Note:** Email processor and AI agent (Phases 4-7) not yet implemented. Current functionality:
+- ✅ Configuration management (Phase 1)
+- ✅ Database layer with SQLAlchemy (Phase 2)
+- ✅ Newsletter storage and retrieval (Phase 2)
+- ✅ Timestamp tracking for incremental processing (Phase 2)
+- ✅ Gmail IMAP client with email fetching (Phase 3)
 - 🔨 AI classification agent (coming in Phase 4)
+- 🔨 Email processor orchestration (coming in Phase 5)
 
 ---
 
@@ -71,15 +73,17 @@ LOG_LEVEL=INFO
 
 ## Architecture
 
-**Current Implementation (Phases 0-2):**
+**Current Implementation (Phases 0-3):**
 ```
-Settings (Pydantic) ←→ Repository (SQLAlchemy) ←→ SQLite Database
+Settings (Pydantic) ←→ GmailClient (IMAP) ←→ Email
+                      ↓
+                   Repository (SQLAlchemy) ←→ SQLite Database
 ```
 
 **Planned Full Architecture:**
 ```
 CLI → EmailProcessor
-        ├→ GmailClient (IMAP)      [Phase 3]
+        ├→ GmailClient (IMAP)      [✅ Complete]
         ├→ NewsletterAgent (Gemini) [Phase 4]
         └→ Repository (SQLite)      [✅ Complete]
 ```
@@ -98,16 +102,20 @@ backend/
 │   ├── storage/
 │   │   ├── models.py       # ✅ Newsletter & MonitorState models
 │   │   └── repository.py   # ✅ NewsletterRepository
-│   └── email_monitor/      # 🔨 Planned (Phase 3-5)
+│   └── email_monitor/
+│       ├── gmail_client.py # ✅ Gmail IMAP client
+│       ├── agent.py        # 🔨 Planned (Phase 4)
+│       └── processor.py    # 🔨 Planned (Phase 5)
 └── tests/
-    └── test_storage.py     # ✅ 11 passing tests
+    ├── test_storage.py     # ✅ 11 passing tests
+    └── test_gmail_client.py # ✅ 6 passing tests
 ```
 
 ---
 
-## Current Features (Phase 2 Complete)
+## Current Features (Phases 2-3 Complete)
 
-### Database Layer
+### 1. Database Layer (Phase 2)
 
 **Models:**
 - `Newsletter` - Stores email metadata with duplicate prevention
@@ -148,6 +156,56 @@ last_check = repo.get_last_check_timestamp()
 # Always close session
 session.close()
 ```
+
+### 2. Gmail IMAP Client (Phase 3)
+
+**GmailClient Class:**
+```python
+from src.config import settings
+from src.email_monitor import GmailClient
+
+# Initialize client
+client = GmailClient(
+    email_address=settings.email_address,
+    email_password=settings.email_password
+)
+
+# Test connection
+connected = client.test_connection()
+print(f"Connected: {connected}")
+
+# Fetch recent emails
+emails = client.get_emails_since(max_results=10)
+for email in emails:
+    print(f"{email.sender}: {email.subject}")
+
+# Fetch with timestamp filter
+from datetime import datetime, timedelta
+week_ago = datetime.now() - timedelta(days=7)
+recent = client.get_emails_since(since_timestamp=week_ago, max_results=50)
+```
+
+**Email Dataclass:**
+```python
+@dataclass
+class Email:
+    message_id: str         # RFC Message-ID or uid-{uid}
+    sender: str             # Clean email address (no display name)
+    subject: str            # Subject line
+    received_date: datetime # Timezone-aware
+    body_preview: str       # First 300 chars, HTML decoded
+```
+
+**Features:**
+- ✅ IMAP connection with app password authentication
+- ✅ Server-side date filtering (efficient)
+- ✅ RFC Message-ID extraction with UID fallback
+- ✅ HTML entity decoding (`&nbsp;` → ` `, etc.)
+- ✅ Clean sender extraction (removes display names)
+- ✅ Ordered by date DESC (newest first)
+- ✅ Graceful error handling
+
+---
 
 **Database Schema:**
 ```sql
@@ -212,32 +270,36 @@ All settings loaded from `.env` via Pydantic:
 
 ## Testing
 
-**Run all tests:**
+**Run storage tests (Phase 2):**
 ```bash
 uv run python -m tests.test_storage
 ```
 
 **Expected output:**
 ```
-Testing storage layer...
-1. Testing database initialization...
-   [OK] Database tables created
-2. Testing repository initialization...
-   [OK] Repository initialized
-...
-11. Testing timestamp update (incremental)...
-   [OK] Timestamp updated: 2026-01-31 18:00:00
-
 [PASS] All storage tests passed!
+- 11/11 tests passing
+```
+
+**Run Gmail client tests (Phase 3):**
+```bash
+uv run python -m tests.test_gmail_client
+```
+
+**Expected output:**
+```
+[PASS] All Gmail client tests passed!
+Summary:
+  - Connection: Success
+  - Total emails fetched: 5
+  - Timestamp filter: Working
+  - Data structure: Valid
 ```
 
 **Test coverage:**
-- ✅ Database table creation
-- ✅ Newsletter CRUD operations
-- ✅ Duplicate detection (unique message_id)
-- ✅ Timestamp tracking
-- ✅ Query filtering and sorting
-- ✅ Session management
+- ✅ Storage: 11 tests (CRUD, duplicates, timestamps, queries)
+- ✅ Gmail IMAP: 6 integration tests (connection, fetch, filtering, ordering)
+- 🔨 AI Agent: Pending (Phase 4)
 
 ---
 

@@ -5,7 +5,14 @@
       "Bash(uv init:*)",
       "Bash(uv add:*)",
       "Bash(uv run:*)",
-      "Bash(tree:*)"
+      "Bash(tree:*)",
+      "Bash(wc:*)",
+      "Bash(du:*)",
+      "Bash(timeout:*)",
+      "Bash(powershell:*)",
+      "Bash(git add:*)",
+      "Bash(git reset:*)",
+      "Bash(git commit -m \"$\\(cat <<''EOF''\n[PHASE-4] Implement NewsletterAgent with Gemini 2.0 Flash\n\nImplemented AI-powered newsletter classification using Gemini API.\n\nChanges:\n- Created src/email_monitor/agent.py with NewsletterAgent class\n- Added ClassificationResult dataclass for structured responses\n- Implemented classify_email\\(\\) method with Gemini API integration\n- Added response parsing with validation \\(DECISION/CONFIDENCE/REASON\\)\n- Created comprehensive test suite \\(9 unit tests\\)\n- Updated settings.py with correct default model \\(gemini-2.0-flash\\)\n- Added model name normalization \\(auto-prepends \"models/\" prefix\\)\n\nFeatures:\n- Tech/AI newsletter detection with confidence levels \\(HIGH/MEDIUM/LOW\\)\n- Structured prompt template with clear classification criteria\n- Error handling for invalid API responses\n- Configurable temperature for deterministic classification\n\nTests:\n- test_agent_unit.py: 9 passing unit tests \\(no API calls\\)\n- test_agent.py: 8 integration tests \\(requires API quota\\)\n- All unit tests passing\n\nCo-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>\nEOF\n\\)\")"
     ]
   }
 }

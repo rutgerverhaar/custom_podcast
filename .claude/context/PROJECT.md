@@ -2,7 +2,7 @@
 
 AI-powered email monitoring for Gmail that classifies tech/AI newsletters using Gemini 2.0 Flash. Backend-only (Python + UV), architected for future Next.js frontend.
 
-**Current Status:** ✅ Phases 0-2 Complete | 🔨 Phase 3-7 In Progress
+**Current Status:** ✅ Phases 0-3 Complete | 🔨 Phase 4-7 In Progress
 
 ---
 
@@ -15,7 +15,7 @@ cp .env.example .env              # Add Gmail + Gemini credentials
 # Edit .env with your credentials
 ```
 
-**Note:** Phases 3-7 not yet implemented. Use this for development/testing of storage layer.
+**Note:** Gmail client operational. Use for testing email fetching and storage integration.
 
 ---
 
@@ -93,11 +93,46 @@ updated_at TIMESTAMP
 - `get_newsletters_by_sender(sender)` - Filter by sender
 - `count_newsletters()` - Total count
 
-### 🔨 Phase 3: Gmail Client (Pending)
-**Planned:**
-- `src/email_monitor/gmail_client.py`
-- IMAP connection via `imap-tools`
-- Methods: `get_emails_since(timestamp)`, `test_connection()`
+### ✅ Phase 3: Gmail Client (Complete)
+**Implemented:**
+- Gmail IMAP client with `imap-tools`
+- OAuth-free authentication via app password
+- Email fetching with timestamp filtering
+- RFC Message-ID extraction with UID fallback
+- HTML entity decoding for body previews
+- Clean sender email extraction (no display names)
+- Integration tests (6 tests, all passing)
+
+**Files Created:**
+```
+src/email_monitor/
+├── __init__.py
+└── gmail_client.py     # GmailClient, Email dataclass
+
+tests/
+└── test_gmail_client.py # 6 integration tests
+```
+
+**GmailClient Methods:**
+- `test_connection()` - Verify IMAP credentials
+- `get_emails_since(timestamp, max_results)` - Fetch emails with optional date filter
+
+**Email Dataclass:**
+```python
+@dataclass
+class Email:
+    message_id: str         # RFC Message-ID or uid-{uid}
+    sender: str             # Clean email address
+    subject: str            # Subject line
+    received_date: datetime # Timezone-aware
+    body_preview: str       # First 300 chars, HTML decoded
+```
+
+**Key Features:**
+- Server-side IMAP date filtering (efficient)
+- Returns emails ordered by date DESC (newest first)
+- Graceful error handling (logs warnings, doesn't crash)
+- Windows-compatible encoding in tests
 
 ### 🔨 Phase 4: AI Agent (Pending)
 **Planned:**
@@ -126,15 +161,17 @@ updated_at TIMESTAMP
 
 **Implemented:**
 ```
-Settings (Pydantic) ←→ Repository (SQLAlchemy) ←→ SQLite Database
+Settings (Pydantic) ✅
+    ↓
+GmailClient (IMAP) ✅ → Email → Repository (SQLAlchemy) ✅ → SQLite ✅
 ```
 
 **Full Architecture (when complete):**
 ```
 User runs CLI → EmailProcessor
-                    ├→ GmailClient (fetch emails via IMAP)
-                    ├→ NewsletterAgent (classify with Gemini)
-                    └→ Repository (save to SQLite) ✅
+                    ├→ GmailClient (IMAP) ✅
+                    ├→ NewsletterAgent (Gemini) 🔨
+                    └→ Repository (SQLite) ✅
 ```
 
 ---
@@ -143,18 +180,20 @@ User runs CLI → EmailProcessor
 
 **Currently Used:**
 ```bash
-# Database
+# Gmail IMAP (Phase 3)
+EMAIL_ADDRESS=you@gmail.com
+EMAIL_PASSWORD=xxxx-xxxx-xxxx-xxxx  # 16-char app password
+IMAP_SERVER=imap.gmail.com
+IMAP_PORT=993
+
+# Database (Phase 2)
 DATABASE_URL=sqlite:///./newsletter_monitor.db
 
 # Logging
 LOG_LEVEL=INFO
 
-# Future use (Phase 3+)
-EMAIL_ADDRESS=you@gmail.com
-EMAIL_PASSWORD=xxxx-xxxx-xxxx-xxxx
+# Future use (Phase 4+)
 GEMINI_API_KEY=xxx
-IMAP_SERVER=imap.gmail.com
-IMAP_PORT=993
 AGENT_MODEL=gemini-2.0-flash-exp
 AGENT_TEMPERATURE=0.1
 ```
@@ -171,24 +210,31 @@ uv run python -m tests.test_storage
 
 **Expected output:**
 ```
-Testing storage layer...
-1. Testing database initialization...
-   [OK] Database tables created
-...
-11. Testing timestamp update (incremental)...
-   [OK] Timestamp updated: 2026-01-31 18:00:00
-
 [PASS] All storage tests passed!
+- 11/11 tests passing
+```
+
+**Run Gmail client tests:**
+```bash
+cd backend
+uv run python -m tests.test_gmail_client
+```
+
+**Expected output:**
+```
+[PASS] All Gmail client tests passed!
+Summary:
+  - Connection: Success
+  - Total emails fetched: 5
+  - Timestamp filter: Working
+  - Data structure: Valid
 ```
 
 **Test coverage:**
-- Database initialization ✅
-- Save newsletter ✅
-- Duplicate detection ✅
-- Retrieve newsletters ✅
-- Filter by sender ✅
-- Timestamp tracking ✅
-- All 11 tests passing ✅
+- ✅ Database layer: 11 tests passing
+- ✅ Gmail IMAP: 6 integration tests passing
+- 🔨 AI Agent: Pending (Phase 4)
+- 🔨 Integration: Pending (Phase 5)
 
 ---
 
@@ -201,11 +247,17 @@ uv sync
 # Add new dependency
 uv add <package>
 
-# Run tests
-uv run python -m tests.test_storage
+# Run all tests
+uv run python -m tests.test_storage      # Storage layer
+uv run python -m tests.test_gmail_client # Gmail IMAP
 
-# Check settings load
-uv run python -c "from src.config import settings; print(settings.email_address)"
+# Test Gmail connection
+uv run python -c "
+from src.config import settings
+from src.email_monitor import GmailClient
+client = GmailClient(settings.email_address, settings.email_password)
+print('Connected:', client.test_connection())
+"
 
 # Interactive Python REPL
 uv run python
@@ -217,7 +269,7 @@ uv run python
 
 | Choice | Why | Status |
 |--------|-----|--------|
-| **Gmail IMAP** | Simple app password vs OAuth2 complexity | Planned (Phase 3) |
+| **Gmail IMAP** | Simple app password vs OAuth2 complexity | ✅ Implemented |
 | **Gemini 2.0 Flash** | Free tier (1.5K/day), fast, structured output | Planned (Phase 4) |
 | **SQLite** | Zero config, easy PostgreSQL migration via SQLAlchemy | ✅ Implemented |
 | **UV** | 10-100x faster than pip, modern tooling | ✅ Implemented |
@@ -230,25 +282,31 @@ uv run python
 
 ```
 backend/
-├── pyproject.toml          # UV dependencies
-├── uv.lock                 # Reproducible builds
-├── .env                    # Secrets (gitignored)
-├── .env.example            # Template
-├── .gitignore              # Python/IDE/secrets
-├── README.md               # User guide
+├── pyproject.toml              # UV dependencies
+├── uv.lock                     # Reproducible builds
+├── .env                        # Secrets (gitignored)
+├── .env.example                # Template
+├── .gitignore                  # Python/IDE/secrets
+├── README.md                   # User guide
 ├── src/
 │   ├── __init__.py
 │   ├── config/
 │   │   ├── __init__.py
-│   │   └── settings.py     # ✅ Pydantic settings
+│   │   └── settings.py         # ✅ Pydantic settings
 │   ├── storage/
 │   │   ├── __init__.py
-│   │   ├── models.py       # ✅ SQLAlchemy models
-│   │   └── repository.py   # ✅ Data access layer
-│   └── email_monitor/      # 🔨 Empty (Phase 3-5)
+│   │   ├── models.py           # ✅ SQLAlchemy models
+│   │   └── repository.py       # ✅ Data access layer
+│   └── email_monitor/
+│       ├── __init__.py
+│       ├── gmail_client.py     # ✅ Gmail IMAP client
+│       ├── agent.py            # 🔨 Pending (Phase 4)
+│       └── processor.py        # 🔨 Pending (Phase 5)
 └── tests/
     ├── __init__.py
-    └── test_storage.py     # ✅ 11 passing tests
+    ├── test_storage.py         # ✅ 11 passing tests
+    ├── test_gmail_client.py    # ✅ 6 passing tests
+    └── test_agent.py           # 🔨 Pending (Phase 4)
 ```
 
 ---
@@ -283,11 +341,12 @@ dependencies = [
 
 **To continue development:**
 ```
-/execute phase=3  # Implement Gmail IMAP client
+/execute phase=4  # Implement AI classification agent
 ```
 
 **To test current implementation:**
 ```bash
 cd backend
-uv run python -m tests.test_storage
+uv run python -m tests.test_storage       # Phase 2
+uv run python -m tests.test_gmail_client  # Phase 3
 ```

@@ -36,7 +36,7 @@ class Settings(BaseSettings):
 
     # Agent settings
     agent_model: str = Field(
-        default="gemini-2.0-flash-exp",
+        default="gemini-2.0-flash",
         description="Gemini model for classification",
     )
     agent_temperature: float = Field(

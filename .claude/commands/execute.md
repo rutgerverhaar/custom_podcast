@@ -20,6 +20,9 @@ Guidelines:
 5. Tests: {{include_tests}} - write/update tests if yes
 6. Make atomic commits with message format: {{commit_message}} [description]
 
+7. **Dependencies:** If new packages needed, use `uv add <package>` - never pip
+8. **Running code:** Always use `uv run <script>` to ensure correct environment
+
 After implementation, provide:
 
 ## Completed: {{phase}}

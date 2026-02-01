@@ -6,6 +6,11 @@
 - **Workflow:** Incremental testing (Transcript → Script → Audio).
 - **Scope:** Use existing `podcastfy` logic. **No** rewrites, **no** over-engineering.
 
+- **Package Management:** Always use `uv` for Python dependencies. Never use pip, conda, or poetry.
+  - Install: `uv add <package>`
+  - Run: `uv run <command>`
+  - Sync: `uv sync`
+
 ## Coding Principles (Signal-to-Noise)
 - **Paradigm:** Functional > Imperative. Use `map`, `filter`, `reduce`, and comprehensions.
 - **Modularity:** 5–10 line pure functions. Compose complex logic from simple units.

@@ -76,6 +76,10 @@ example_project/
 
 ---
 
+## Dependency Analysis
+[List any new packages that might be needed]
+[How to install them: `uv add package1 package2`]
+
 ## Next Steps
 
 Once exploration is complete, suggest ONE of these next commands to the user:

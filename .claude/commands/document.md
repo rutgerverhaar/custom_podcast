@@ -21,6 +21,8 @@ Include these specific sections: {{sections}}
 Include as relevant:
 1. **Overview:** What does this feature do? Why does it exist?
 2. **Setup/Installation:** What's needed to use this feature?
+   - Use UV commands: `uv add`, `uv sync`, `uv run`
+   - Never reference pip, conda, or poetry
 3. **Configuration:** Environment variables, options, settings
 4. **Usage:** How to use it with examples
 5. **API Reference:** Endpoints, parameters, responses (if applicable)

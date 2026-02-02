@@ -2,7 +2,7 @@
 
 AI-powered email monitoring for Gmail that classifies tech/AI newsletters using Gemini 2.0 Flash. Backend-only (Python + UV), architected for future Next.js frontend.
 
-**Current Status:** ✅ Phases 0-3 Complete | 🔨 Phase 4-7 In Progress
+**Current Status:** ✅ Phases 0-4 Complete | 🔨 Phase 5-7 In Progress
 
 ---
 
@@ -134,11 +134,32 @@ class Email:
 - Graceful error handling (logs warnings, doesn't crash)
 - Windows-compatible encoding in tests
 
-### 🔨 Phase 4: AI Agent (Pending)
-**Planned:**
-- `src/email_monitor/agent.py`
-- Gemini 2.0 Flash integration
-- Newsletter classification logic
+### ✅ Phase 4: AI Agent (Complete)
+**Implemented:**
+- `src/email_monitor/agent.py` - NewsletterAgent class with Gemini 2.0 Flash
+- `src/email_monitor/agent.py` - ClassificationResult dataclass
+- Newsletter classification with confidence levels (HIGH/MEDIUM/LOW)
+- Structured prompt engineering for tech/AI newsletter detection
+- Response parsing with validation (DECISION/CONFIDENCE/REASON format)
+- Model name normalization (auto-prepends "models/" prefix)
+- Comprehensive error handling and API response validation
+- Unit tests (9 tests) and integration tests (8 tests)
+
+**Files Created:**
+```
+src/email_monitor/agent.py      # NewsletterAgent + ClassificationResult
+tests/test_agent_unit.py         # 9 unit tests (no API calls)
+tests/test_agent.py              # 8 integration tests (with API)
+examples/run_full_workflow.py    # Complete workflow demo
+```
+
+**Key Features:**
+- Gemini 2.0 Flash API integration
+- Configurable temperature (default 0.1 for deterministic results)
+- Tech/AI newsletter classification criteria
+- Validates API responses (prevents None errors)
+- Resource cleanup fixes (no database connection leaks)
+- Uses modern timezone-aware datetime API
 
 ### 🔨 Phase 5: Processor (Pending)
 **Planned:**
@@ -163,14 +184,16 @@ class Email:
 ```
 Settings (Pydantic) ✅
     ↓
-GmailClient (IMAP) ✅ → Email → Repository (SQLAlchemy) ✅ → SQLite ✅
+GmailClient (IMAP) ✅ → Email → NewsletterAgent (Gemini) ✅ → ClassificationResult
+                                                                      ↓
+                                                         Repository (SQLAlchemy) ✅ → SQLite ✅
 ```
 
 **Full Architecture (when complete):**
 ```
-User runs CLI → EmailProcessor
+User runs CLI → EmailProcessor 🔨
                     ├→ GmailClient (IMAP) ✅
-                    ├→ NewsletterAgent (Gemini) 🔨
+                    ├→ NewsletterAgent (Gemini) ✅
                     └→ Repository (SQLite) ✅
 ```
 
@@ -230,11 +253,35 @@ Summary:
   - Data structure: Valid
 ```
 
+**Run AI agent unit tests:**
+```bash
+cd backend
+uv run python -m tests.test_agent_unit
+```
+
+**Expected output:**
+```
+[PASS] All unit tests passed!
+Summary:
+  - Agent initialization: OK
+  - Response parsing (YES/NO): OK
+  - Confidence levels (HIGH/MEDIUM/LOW): OK
+  - Error handling: OK
+  - Model name normalization: OK
+```
+
+**Run complete workflow demo:**
+```bash
+cd backend
+uv run python -m examples.run_full_workflow
+```
+*Note: Requires API quota. Demonstrates: Fetch → Classify → Save*
+
 **Test coverage:**
 - ✅ Database layer: 11 tests passing
 - ✅ Gmail IMAP: 6 integration tests passing
-- 🔨 AI Agent: Pending (Phase 4)
-- 🔨 Integration: Pending (Phase 5)
+- ✅ AI Agent: 9 unit tests + 8 integration tests passing
+- 🔨 Full Workflow Integration: Pending (Phase 5)
 
 ---
 
@@ -270,11 +317,13 @@ uv run python
 | Choice | Why | Status |
 |--------|-----|--------|
 | **Gmail IMAP** | Simple app password vs OAuth2 complexity | ✅ Implemented |
-| **Gemini 2.0 Flash** | Free tier (1.5K/day), fast, structured output | Planned (Phase 4) |
+| **Gemini 2.0 Flash** | Free tier (1.5K/day), fast, structured output | ✅ Implemented |
 | **SQLite** | Zero config, easy PostgreSQL migration via SQLAlchemy | ✅ Implemented |
 | **UV** | 10-100x faster than pip, modern tooling | ✅ Implemented |
 | **Repository Pattern** | Clean data access, testable | ✅ Implemented |
 | **Timezone-safe timestamps** | Prevents naive/aware datetime comparison errors | ✅ Implemented |
+| **Structured Prompting** | DECISION/CONFIDENCE/REASON format for reliable parsing | ✅ Implemented |
+| **Low Temperature (0.1)** | Deterministic, consistent classifications | ✅ Implemented |
 
 ---
 
@@ -300,13 +349,18 @@ backend/
 │   └── email_monitor/
 │       ├── __init__.py
 │       ├── gmail_client.py     # ✅ Gmail IMAP client
-│       ├── agent.py            # 🔨 Pending (Phase 4)
+│       ├── agent.py            # ✅ NewsletterAgent (Phase 4)
 │       └── processor.py        # 🔨 Pending (Phase 5)
-└── tests/
+├── tests/
+│   ├── __init__.py
+│   ├── test_storage.py         # ✅ 11 passing tests
+│   ├── test_gmail_client.py    # ✅ 6 passing tests
+│   ├── test_agent_unit.py      # ✅ 9 unit tests
+│   └── test_agent.py           # ✅ 8 integration tests
+└── examples/
     ├── __init__.py
-    ├── test_storage.py         # ✅ 11 passing tests
-    ├── test_gmail_client.py    # ✅ 6 passing tests
-    └── test_agent.py           # 🔨 Pending (Phase 4)
+    ├── run_full_workflow.py    # ✅ Complete workflow demo
+    └── test_agent_example.py   # Manual testing example
 ```
 
 ---
@@ -341,7 +395,7 @@ dependencies = [
 
 **To continue development:**
 ```
-/execute phase=4  # Implement AI classification agent
+/execute phase=5  # Implement EmailProcessor orchestration
 ```
 
 **To test current implementation:**
@@ -349,4 +403,7 @@ dependencies = [
 cd backend
 uv run python -m tests.test_storage       # Phase 2
 uv run python -m tests.test_gmail_client  # Phase 3
+uv run python -m tests.test_agent_unit    # Phase 4 (unit)
+uv run python -m tests.test_agent         # Phase 4 (integration - requires quota)
+uv run python -m examples.run_full_workflow  # Full demo
 ```

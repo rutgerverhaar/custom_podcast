@@ -2,7 +2,7 @@
 
 AI-powered Gmail inbox monitoring that identifies tech/AI newsletters using Gemini 2.0 Flash.
 
-**Current Status:** 🏗️ In Development - Foundation, Storage & Gmail Client Complete (Phases 0-3)
+**Current Status:** 🏗️ In Development - AI Agent Operational (Phases 0-4 Complete)
 
 ---
 
@@ -19,15 +19,20 @@ cp .env.example .env
 # 3. Run tests
 uv run python -m tests.test_storage       # Phase 2: Storage layer
 uv run python -m tests.test_gmail_client  # Phase 3: Gmail IMAP
+uv run python -m tests.test_agent_unit    # Phase 4: AI Agent (unit)
+
+# 4. Try the complete workflow
+uv run python -m examples.run_full_workflow
 ```
 
-**Note:** Email processor and AI agent (Phases 4-7) not yet implemented. Current functionality:
+**Note:** Email processor orchestration (Phase 5) not yet implemented. Current functionality:
 - ✅ Configuration management (Phase 1)
 - ✅ Database layer with SQLAlchemy (Phase 2)
 - ✅ Newsletter storage and retrieval (Phase 2)
 - ✅ Timestamp tracking for incremental processing (Phase 2)
 - ✅ Gmail IMAP client with email fetching (Phase 3)
-- 🔨 AI classification agent (coming in Phase 4)
+- ✅ AI classification agent with Gemini 2.0 Flash (Phase 4)
+- ✅ Complete workflow demo: Fetch → Classify → Save (Phase 4)
 - 🔨 Email processor orchestration (coming in Phase 5)
 
 ---
@@ -73,18 +78,20 @@ LOG_LEVEL=INFO
 
 ## Architecture
 
-**Current Implementation (Phases 0-3):**
+**Current Implementation (Phases 0-4):**
 ```
 Settings (Pydantic) ←→ GmailClient (IMAP) ←→ Email
-                      ↓
-                   Repository (SQLAlchemy) ←→ SQLite Database
+                                              ↓
+                        NewsletterAgent (Gemini) ←→ ClassificationResult
+                                              ↓
+                        Repository (SQLAlchemy) ←→ SQLite Database
 ```
 
 **Planned Full Architecture:**
 ```
-CLI → EmailProcessor
-        ├→ GmailClient (IMAP)      [✅ Complete]
-        ├→ NewsletterAgent (Gemini) [Phase 4]
+CLI → EmailProcessor [Phase 5]
+        ├→ GmailClient (IMAP)       [✅ Complete]
+        ├→ NewsletterAgent (Gemini) [✅ Complete]
         └→ Repository (SQLite)      [✅ Complete]
 ```
 
@@ -104,16 +111,20 @@ backend/
 │   │   └── repository.py   # ✅ NewsletterRepository
 │   └── email_monitor/
 │       ├── gmail_client.py # ✅ Gmail IMAP client
-│       ├── agent.py        # 🔨 Planned (Phase 4)
+│       ├── agent.py        # ✅ NewsletterAgent (Phase 4)
 │       └── processor.py    # 🔨 Planned (Phase 5)
-└── tests/
-    ├── test_storage.py     # ✅ 11 passing tests
-    └── test_gmail_client.py # ✅ 6 passing tests
+├── tests/
+│   ├── test_storage.py     # ✅ 11 passing tests
+│   ├── test_gmail_client.py # ✅ 6 passing tests
+│   ├── test_agent_unit.py   # ✅ 9 unit tests
+│   └── test_agent.py        # ✅ 8 integration tests
+└── examples/
+    └── run_full_workflow.py # ✅ Complete workflow demo
 ```
 
 ---
 
-## Current Features (Phases 2-3 Complete)
+## Current Features (Phases 2-4 Complete)
 
 ### 1. Database Layer (Phase 2)
 
@@ -205,6 +216,76 @@ class Email:
 - ✅ Ordered by date DESC (newest first)
 - ✅ Graceful error handling
 
+### 3. AI Newsletter Agent (Phase 4)
+
+**NewsletterAgent Class:**
+```python
+from src.config import settings
+from src.email_monitor import NewsletterAgent, Email
+
+# Initialize agent
+agent = NewsletterAgent(
+    api_key=settings.gemini_api_key,
+    model=settings.agent_model,
+    temperature=settings.agent_temperature
+)
+
+# Classify email
+email = Email(...)  # From GmailClient
+result = agent.classify_email(email)
+
+print(f"Is Newsletter: {result.is_newsletter}")
+print(f"Confidence: {result.confidence}")  # HIGH/MEDIUM/LOW
+print(f"Reason: {result.reason}")
+```
+
+**ClassificationResult:**
+```python
+@dataclass
+class ClassificationResult:
+    is_newsletter: bool                          # True if tech/AI newsletter
+    confidence: Literal["HIGH", "MEDIUM", "LOW"] # Classification confidence
+    reason: str                                  # Human-readable explanation
+```
+
+**Features:**
+- ✅ Gemini 2.0 Flash API integration
+- ✅ Structured prompting (DECISION/CONFIDENCE/REASON format)
+- ✅ Tech/AI newsletter classification criteria
+- ✅ Configurable temperature (0.1 for deterministic results)
+- ✅ Model name normalization (auto-prepends "models/" prefix)
+- ✅ Response validation (prevents None errors)
+- ✅ Comprehensive error handling
+- ✅ API quota management (1,500 requests/day free tier)
+
+**Classification Criteria:**
+- **YES (Newsletter):** Known tech publications, regular patterns, curated content, newsletter formatting
+- **NO (Not Newsletter):** Personal emails, transactional, marketing/promotional, social notifications, one-time announcements
+
+### 4. Complete Workflow Example (Phase 4)
+
+```python
+# Run the complete workflow: Fetch → Classify → Save
+uv run python -m examples.run_full_workflow
+```
+
+**What it does:**
+1. Connects to Gmail via IMAP
+2. Fetches recent emails (last 7 days or since last check)
+3. Classifies each email with NewsletterAgent
+4. Saves newsletters to SQLite database
+5. Updates last check timestamp
+
+**Sample output:**
+```
+Email 1/10:
+  From: newsletter@techcrunch.com
+  Subject: TechCrunch Daily: AI Startups Raise $2B
+  Classification: NEWSLETTER (HIGH)
+  Reason: TechCrunch is a known tech publication with daily digest format
+  ✓ Saved to database
+```
+
 ---
 
 **Database Schema:**
@@ -239,8 +320,14 @@ uv add <package>
 # Sync environment
 uv sync
 
-# Run storage tests
-uv run python -m tests.test_storage
+# Run all tests
+uv run python -m tests.test_storage       # Storage layer (11 tests)
+uv run python -m tests.test_gmail_client  # Gmail IMAP (6 tests)
+uv run python -m tests.test_agent_unit    # AI Agent unit (9 tests)
+uv run python -m tests.test_agent         # AI Agent integration (8 tests, needs quota)
+
+# Run complete workflow demo
+uv run python -m examples.run_full_workflow
 
 # Interactive Python
 uv run python
@@ -296,10 +383,34 @@ Summary:
   - Data structure: Valid
 ```
 
+**Run AI agent unit tests (Phase 4):**
+```bash
+uv run python -m tests.test_agent_unit
+```
+
+**Expected output:**
+```
+[PASS] All unit tests passed!
+Summary:
+  - Agent initialization: OK
+  - Response parsing (YES/NO): OK
+  - Confidence levels (HIGH/MEDIUM/LOW): OK
+  - Error handling: OK
+  - Model name normalization: OK
+```
+
+**Run complete workflow (Phase 4):**
+```bash
+uv run python -m examples.run_full_workflow
+```
+
+**Note:** Requires GEMINI_API_KEY with available quota (1,500 requests/day free tier)
+
 **Test coverage:**
 - ✅ Storage: 11 tests (CRUD, duplicates, timestamps, queries)
 - ✅ Gmail IMAP: 6 integration tests (connection, fetch, filtering, ordering)
-- 🔨 AI Agent: Pending (Phase 4)
+- ✅ AI Agent: 9 unit tests + 8 integration tests (classification, parsing, validation)
+- ✅ Complete Workflow: Demo available (fetch → classify → save)
 
 ---
 
@@ -319,6 +430,17 @@ Summary:
 
 **Issue:** "Can't compare offset-naive and offset-aware datetimes"
 - **Fix:** Already handled in Phase 2! Timestamps auto-converted to naive UTC
+
+**Issue:** "429 Quota exceeded" (Gemini API)
+- **Fix:** Free tier has 1,500 requests/day limit
+- **Wait:** Quota resets daily
+- **Alternative:** Use `test_agent_unit.py` (no API calls required)
+- **Note:** Integration tests and workflow demo require API quota
+
+**Issue:** "Empty or invalid response from Gemini API"
+- **Fix:** This is a safety check added in Phase 4
+- **Check:** Verify GEMINI_API_KEY is valid
+- **Note:** API response validation prevents None errors
 
 ---
 
@@ -341,15 +463,21 @@ Summary:
 - Comprehensive tests
 - Timezone-safe timestamps
 
-### 🔨 Phase 3: Gmail IMAP Client (Next)
+### ✅ Phase 3: Gmail IMAP Client (Complete)
 - `src/email_monitor/gmail_client.py`
 - IMAP connection via `imap-tools`
 - Email fetching with timestamp filtering
+- RFC Message-ID extraction
+- HTML entity decoding
 
-### 🔨 Phase 4: AI Agent
-- `src/email_monitor/agent.py`
-- Gemini integration
-- Newsletter classification
+### ✅ Phase 4: AI Agent (Complete)
+- `src/email_monitor/agent.py` - NewsletterAgent class
+- Gemini 2.0 Flash integration
+- Newsletter classification with confidence levels
+- Structured prompt engineering
+- Response parsing with validation
+- Complete workflow demo
+- Unit tests (9) and integration tests (8)
 
 ### 🔨 Phase 5: Email Processor
 - `src/email_monitor/processor.py`

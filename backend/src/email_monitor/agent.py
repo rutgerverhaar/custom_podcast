@@ -135,6 +135,9 @@ Now analyze the email above:"""
             )
 
             # Parse response
+            if not response or not hasattr(response, 'text') or response.text is None:
+                raise ValueError("Empty or invalid response from Gemini API")
+
             response_text = response.text.strip()
             logger.debug(f"Gemini response: {response_text}")
 

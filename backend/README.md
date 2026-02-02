@@ -2,7 +2,7 @@
 
 AI-powered Gmail inbox monitoring that identifies tech/AI newsletters using Gemini 2.0 Flash, with personalized article recommendations.
 
-**Current Status:** ✅ Core System Complete (Phases 0-6) | 🔨 Personalization In Progress (Phase 8A-8D Done)
+**Current Status:** ✅ Phases 0-8 Complete
 
 ---
 
@@ -37,13 +37,13 @@ uv run python -m src.main --max-emails 10
 - ✅ Incremental processing (tracks last check timestamp)
 - ✅ CLI with multiple modes (normal, dry-run, stats)
 
-### Personalization (Phase 8 - In Progress)
+### Personalization (Phase 8 - Complete)
 - ✅ **8A:** User profile with tiered interests (HIGH/MEDIUM/LOW)
 - ✅ **8B:** Interactive onboarding CLI for preference setup
 - ✅ **8C:** AI-powered article extraction from newsletters
 - ✅ **8D:** Semantic matching and relevance scoring
-- 📋 **8E:** Article recommendations with star ratings
-- 📋 **8F:** Adaptive preference learning
+- ✅ **8E:** Article recommendations with star ratings
+- ✅ **8F:** Adaptive preference learning from feedback
 
 ---
 
@@ -117,9 +117,14 @@ uv run python -m src.main --onboarding
 # Clear all preferences and feedback
 uv run python -m src.main --reset-preferences
 
-# Get personalized recommendations (Phase 8E - coming soon)
-# uv run python -m src.main --recommend
-# uv run python -m src.main --recommend --threshold 70
+# Get personalized recommendations
+uv run python -m src.main --recommend
+uv run python -m src.main --recommend --threshold 70   # Custom threshold (0-100)
+uv run python -m src.main --recommend --limit 5        # Limit articles per session
+
+# Preference learning (Phase 8F)
+uv run python -m src.main --learn-preferences          # Analyze feedback and suggest changes
+uv run python -m src.main --learn-preferences --auto-apply  # Apply without confirmation
 ```
 
 ### Command Options
@@ -132,6 +137,11 @@ uv run python -m src.main --reset-preferences
 | `--verbose` / `-v` | Enable DEBUG logging |
 | `--onboarding` | Set up user preferences |
 | `--reset-preferences` | Clear all user data |
+| `--recommend` | Show personalized recommendations |
+| `--threshold N` | Min relevance for recommendations (0-100, default: 50) |
+| `--limit N` | Max recommendations per session (default: 10) |
+| `--learn-preferences` | Analyze feedback and suggest tier changes |
+| `--auto-apply` | Apply preference changes without confirmation |
 
 ---
 
@@ -151,13 +161,16 @@ backend/
 │   ├── personalization/        # Phase 8
 │   │   ├── __init__.py         # PREDEFINED_TOPICS (12 categories)
 │   │   ├── onboarding.py       # Interactive preference setup
-│   │   └── article_extractor.py # Gemini article extraction
+│   │   ├── article_extractor.py # Gemini article extraction
+│   │   ├── relevance_scorer.py # Weighted relevance scoring (8D)
+│   │   ├── recommendations.py  # Article display and ratings (8E)
+│   │   └── preference_learner.py # Adaptive tier adjustment (8F)
 │   ├── email_monitor/
 │   │   ├── gmail_client.py     # Gmail IMAP client
 │   │   ├── agent.py            # Newsletter classification
 │   │   └── processor.py        # Email processing orchestration
 │   └── main.py                 # CLI entry point
-├── tests/                      # 119 tests total
+├── tests/                      # 146 tests total
 │   ├── test_storage.py         # 11 tests
 │   ├── test_gmail_client.py    # 6 tests
 │   ├── test_agent_unit.py      # 9 tests
@@ -168,8 +181,10 @@ backend/
 │   ├── test_personalization_models.py  # 13 tests (Phase 8A)
 │   ├── test_onboarding.py      # 14 tests (Phase 8B)
 │   ├── test_article_extractor.py # 18 tests (Phase 8C)
-│   ├── test_relevance_scorer.py # 16 tests (Phase 8D)
-│   └── test_relevance_integration.py # 7 tests (Phase 8D)
+│   ├── test_relevance_scorer.py # 20 tests (Phase 8D)
+│   ├── test_relevance_integration.py # 7 tests (Phase 8D)
+│   ├── test_recommendations.py # 30 tests (Phase 8E)
+│   └── test_preference_learner.py # 30 tests (Phase 8F)
 └── examples/
     ├── run_full_workflow.py    # Complete workflow demo
     ├── use_processor.py        # EmailProcessor API demo
@@ -251,11 +266,13 @@ uv run python -m tests.test_cli_integration   # Phase 6: CLI integration (2 test
 uv run python -m tests.test_personalization_models  # 8A: Database models (13 tests)
 uv run python -m tests.test_onboarding              # 8B: Onboarding CLI (14 tests)
 uv run python -m tests.test_article_extractor       # 8C: Article extraction (18 tests)
-uv run python -m tests.test_relevance_scorer        # 8D: Relevance scoring (16 tests)
+uv run python -m tests.test_relevance_scorer        # 8D: Relevance scoring (20 tests)
 uv run python -m tests.test_relevance_integration   # 8D: Scoring integration (7 tests)
+uv run python -m tests.test_recommendations         # 8E: Recommendations (30 tests)
+uv run python -m tests.test_preference_learner      # 8F: Preference learning (30 tests)
 ```
 
-**Total:** 119 tests passing
+**Total:** 146 tests passing
 
 **Note:** Integration tests (`test_agent.py`, `test_processor.py`) require API quota. Unit tests work offline.
 
@@ -304,6 +321,49 @@ uv run python -m src.main --reset-preferences
 
 This clears all user preferences and article feedback.
 
+### Getting Recommendations (Phase 8E)
+
+After processing emails and extracting articles, get personalized recommendations:
+
+```bash
+uv run python -m src.main --recommend
+```
+
+**Session Flow:**
+1. Articles above your relevance threshold are displayed
+2. For each article, you can:
+   - Rate **1-5 stars** (type the number)
+   - **Skip** (press 's' or Enter)
+   - **Quit** (press 'q')
+3. Session summary shows your rating distribution
+
+**Example Session:**
+```
+======================================================================
+  Article 1 of 3
+======================================================================
+
+  GPT-5 Released: What Developers Need to Know
+
+  OpenAI announces GPT-5 with improved reasoning capabilities...
+
+  Link: https://example.com/gpt5-release
+
+  Topics: AI & Machine Learning, Software Development / Programming
+
+  Relevance: 80/100
+
+  Rate this article:
+  [1-5] Stars  |  [s] Skip  |  [q] Quit session
+
+  Your rating: 5
+  -> Rated: ***** (5/5)
+```
+
+**Filtering Options:**
+- `--threshold 70` - Only show articles with relevance >= 70
+- `--limit 5` - Show max 5 articles per session
+
 ### Article Extraction
 
 The `ArticleExtractor` (Phase 8C) uses Gemini to parse newsletters and extract:
@@ -315,6 +375,61 @@ The `ArticleExtractor` (Phase 8C) uses Gemini to parse newsletters and extract:
 **Modes:**
 - **Agentic (default):** Trusts AI to return exact category names
 - **Defensive:** Applies fuzzy matching rules for older models
+
+### Preference Learning (Phase 8F)
+
+After rating articles, use preference learning to improve recommendations:
+
+```bash
+uv run python -m src.main --learn-preferences
+```
+
+**How it works (fully deterministic - no AI):**
+1. Analyzes your article ratings by topic
+2. Suggests tier changes based on patterns:
+   - **Promote:** Topics with avg rating >= 4.0 (from 3+ ratings)
+   - **Demote:** Topics with avg rating <= 2.0 (from 3+ ratings)
+   - **Add:** New topics discovered through high ratings
+   - **Remove:** Low-tier topics consistently rated poorly
+3. Shows suggestions and asks for confirmation (or use `--auto-apply`)
+
+**Example Session:**
+```
+======================================================================
+  Preference Learning
+======================================================================
+
+  Analyzing your feedback to improve recommendations...
+
+  Analyzed 4 topics from your ratings.
+
+  Top topics by rating count:
+    - AI & Machine Learning [HIGH]: 4.8/5 (5 ratings)
+    - Blockchain / Web3 [LOW]: 1.3/5 (4 ratings)
+    - Mobile Development: 4.5/5 (3 ratings)
+
+Suggested preference changes based on your feedback:
+
+PROMOTIONS (topics you consistently liked):
+  + AI & Machine Learning: HIGH -> HIGH
+    (already at highest tier)
+
+DEMOTIONS (topics you didn't enjoy):
+  - Blockchain / Web3: LOW -> REMOVE
+    (1.3/5 avg from 4 ratings)
+
+NEW TOPICS (discovered from your high ratings):
+  * Mobile Development -> MEDIUM
+    (4.5/5 avg from 3 ratings)
+
+  Would you like to apply these changes? [y/N]: y
+
+  Changes applied successfully!
+    Promotions: 0
+    Demotions: 0
+    Additions: 1
+    Removals: 1
+```
 
 ---
 
@@ -385,6 +500,20 @@ The `ArticleExtractor` (Phase 8C) uses Gemini to parse newsletters and extract:
 - Press Ctrl+C at any prompt to cancel gracefully
 - Run `--onboarding` again to restart
 
+**"No new recommendations available"**
+- Process more emails: `--max-emails 20`
+- Lower threshold: `--recommend --threshold 30`
+- Check articles exist: `--stats`
+
+**Recommendations show same articles**
+- Already-rated articles are excluded automatically
+- Use `--reset-preferences` to clear feedback history
+
+**"No changes suggested" during preference learning**
+- Need 3+ ratings per topic before changes are suggested
+- Ratings between 2.0-4.0 are considered ambiguous (no action)
+- Rate more articles to accumulate feedback data
+
 ---
 
 ## Architecture
@@ -402,9 +531,15 @@ Personalization Flow (Phase 8):
        ↓
   Newsletter → ArticleExtractor (Gemini) → Article (topics)
        ↓
-  Recommender → Relevance Score → Recommendations
+  RelevanceScorer → Article.relevance_score (0-100)
        ↓
-  User Feedback → Preference Learning
+  --recommend → Display articles above threshold
+       ↓
+  User Rating (1-5 stars) → ArticleFeedback
+       ↓
+  --learn-preferences → PreferenceLearner (deterministic)
+       ↓
+  Updated UserProfile.interests (tier adjustments)
 ```
 
 ---
@@ -425,8 +560,8 @@ Personalization Flow (Phase 8):
 | 8B | ✅ | Onboarding CLI |
 | 8C | ✅ | Article extraction |
 | 8D | ✅ | Semantic matching & relevance scoring |
-| 8E | 📋 | Recommendation CLI |
-| 8F | 📋 | Preference learning |
+| 8E | ✅ | Recommendation CLI (star ratings, feedback) |
+| 8F | ✅ | Preference learning (adaptive tier adjustment) |
 | 9 | 📋 | Podcast generation (TTS) |
 | 10 | 📋 | FastAPI REST API |
 | 11 | 📋 | Real-time monitoring |

@@ -1,8 +1,8 @@
 # Newsletter Monitoring Agent
 
-AI-powered Gmail monitoring that classifies tech newsletters using Gemini. Python + UV backend, designed for future Next.js frontend.
+AI-powered Gmail monitoring that classifies tech newsletters using Gemini, with personalized article recommendations.
 
-**Status:** ✅ Phases 0-7 Complete | 🔨 Phase 8 In Progress (8A-8C Done)
+**Status:** ✅ Phases 0-8 Complete
 
 ---
 
@@ -10,67 +10,46 @@ AI-powered Gmail monitoring that classifies tech newsletters using Gemini. Pytho
 
 ```bash
 cd backend
-uv sync                           # Install dependencies
-cp .env.example .env              # Configure credentials
-uv run python -m src.main --help  # View options
+uv sync
+cp .env.example .env    # Add credentials
+uv run python -m src.main --onboarding  # Set up preferences
+uv run python -m src.main --max-emails 5
 ```
 
 ---
 
 ## Implementation Status
 
-### ✅ Phases 0-6: Core System (Complete)
-
-| Phase | Description | Key Files | Tests |
-|-------|-------------|-----------|-------|
-| 0 | Prerequisites | Gmail 2FA, Gemini API key, `.env` | - |
-| 1 | Foundation | `src/config/settings.py`, `pyproject.toml` | - |
-| 2 | Database | `src/storage/models.py`, `repository.py` | 11 |
-| 3 | Gmail Client | `src/email_monitor/gmail_client.py` | 6 |
-| 4 | AI Agent | `src/email_monitor/agent.py` | 17 |
-| 5 | Processor | `src/email_monitor/processor.py` | 7 |
-| 6 | CLI | `src/main.py` | 10 |
-
-### ✅ Phase 7: Documentation (Complete)
-
-**Goal:** Enhanced README with complete setup guide and troubleshooting
-
-**Tasks:**
-- [x] Update `backend/README.md` with full setup instructions
-- [x] Add troubleshooting guide (common errors, solutions)
-- [x] Document all CLI flags and usage examples
-- [x] Add Phase 8 personalization documentation
-
-### 🔨 Phase 8: Personalization (In Progress)
-
-**Goal:** Personalized article recommendations with adaptive learning
-
-| Subphase | Status | Description | Tests |
-|----------|--------|-------------|-------|
+| Phase | Status | Description | Tests |
+|-------|--------|-------------|-------|
+| 0-6 | ✅ | Core system (Gmail, Gemini, SQLite, CLI) | 51 |
+| 7 | ✅ | Documentation | - |
 | 8A | ✅ | Database models (UserProfile, Article, ArticleFeedback) | 13 |
-| 8B | ✅ | User onboarding CLI (`--onboarding`, `--reset-preferences`) | 14 |
-| 8C | ✅ | Article extraction (Gemini-powered, agentic mode) | 18 |
-| 8D | 📋 | Semantic matching (weighted relevance scoring) | - |
-| 8E | 📋 | Recommendation CLI (star ratings, feedback) | - |
-| 8F | 📋 | Preference learning (adaptive weight adjustment) | - |
+| 8B | ✅ | User onboarding CLI | 14 |
+| 8C | ✅ | Article extraction (Gemini-powered) | 18 |
+| 8D | ✅ | Relevance scoring (case-insensitive matching) | 27 |
+| 8E | ✅ | Recommendation CLI (star ratings, feedback) | 30 |
+| 8F | ✅ | Preference learning (adaptive weights) | 30 |
 
-**Phase 8 Key Features:**
-- 12 predefined topic categories with tiered interests (HIGH/MEDIUM/LOW)
-- Agentic AI extraction (trusts Gemini) with optional fuzzy matching fallback
-- 1-5 star rating system with skip behavior tracking
-- Gradual preference learning with conflict detection
+**Total Tests:** 146 passing
 
 ---
 
 ## Architecture
 
 ```
-User CLI → EmailProcessor
-              ├→ GmailClient (IMAP)
-              ├→ NewsletterAgent (Gemini classification)
-              └→ Repository (SQLite)
-                    ├→ Newsletter, MonitorState
-                    └→ UserProfile, Article, ArticleFeedback (Phase 8)
+CLI (main.py)
+ ├→ EmailProcessor
+ │    ├→ GmailClient (IMAP)
+ │    ├→ NewsletterAgent (Gemini classification)
+ │    └→ Repository (SQLite)
+ │         ├→ Newsletter, MonitorState
+ │         └→ UserProfile, Article, ArticleFeedback
+ │
+ ├→ Onboarding (preference questionnaire)
+ ├→ ArticleExtractor (Gemini topic extraction)
+ ├→ RelevanceScorer (weighted matching)
+ └→ PreferenceLearner (adaptive tier adjustment)
 ```
 
 ---
@@ -78,14 +57,38 @@ User CLI → EmailProcessor
 ## Database Schema
 
 ```sql
--- Core tables (Phase 2)
+-- Core (Phase 2)
 newsletters: id, message_id (unique), sender, subject, received_date, body_preview, classification_*
 monitor_state: id, last_check_timestamp, updated_at
 
--- Personalization tables (Phase 8A)
-user_profile: id, user_id (unique), interests (JSON), onboarding_completed, created_at
+-- Personalization (Phase 8A)
+user_profile: id, user_id (unique), interests (JSON), onboarding_completed
 articles: id, newsletter_id (FK), title, summary, url, topics (JSON), relevance_score
-article_feedback: id, user_id, article_id (FK), rating (1-5 or NULL), timestamp
+article_feedback: id, user_id, article_id (FK), rating (1-5 or NULL)
+```
+
+---
+
+## Project Structure
+
+```
+backend/src/
+├── config/settings.py           # Pydantic settings
+├── storage/
+│   ├── models.py                # 6 SQLAlchemy models
+│   └── repository.py            # Data access layer
+├── email_monitor/
+│   ├── gmail_client.py          # IMAP client
+│   ├── agent.py                 # Newsletter classification
+│   └── processor.py             # Orchestration
+├── personalization/
+│   ├── __init__.py              # PREDEFINED_TOPICS (12 categories)
+│   ├── onboarding.py            # Interactive preference setup
+│   ├── article_extractor.py     # Gemini article extraction
+│   ├── relevance_scorer.py      # Weighted relevance scoring
+│   ├── recommendations.py       # Article display and ratings (8E)
+│   └── preference_learner.py    # Adaptive tier adjustment (8F)
+└── main.py                      # CLI entry point
 ```
 
 ---
@@ -94,41 +97,24 @@ article_feedback: id, user_id, article_id (FK), rating (1-5 or NULL), timestamp
 
 ```bash
 # Email processing
-uv run python -m src.main                    # Process emails (default: 1)
-uv run python -m src.main --max-emails 10    # Process multiple
-uv run python -m src.main --dry-run          # Test connection only
-uv run python -m src.main --stats            # View statistics
+uv run python -m src.main                     # Process emails
+uv run python -m src.main --max-emails 10     # Process multiple
+uv run python -m src.main --dry-run           # Test connection
+uv run python -m src.main --stats             # View statistics
 
-# Personalization (Phase 8)
-uv run python -m src.main --onboarding       # Set up preferences
+# Personalization
+uv run python -m src.main --onboarding        # Set up preferences
 uv run python -m src.main --reset-preferences # Clear all data
-uv run python -m src.main --recommend        # (8E) Show recommendations
-uv run python -m src.main --recommend --threshold 70  # (8E) Custom threshold
+
+# Recommendations (Phase 8E)
+uv run python -m src.main --recommend                  # View recommendations
+uv run python -m src.main --recommend --threshold 70   # Custom threshold
+uv run python -m src.main --recommend --limit 5        # Limit articles
+
+# Preference Learning (Phase 8F)
+uv run python -m src.main --learn-preferences          # Analyze and suggest changes
+uv run python -m src.main --learn-preferences --auto-apply  # Apply without confirmation
 ```
-
----
-
-## Testing
-
-```bash
-cd backend
-
-# Core tests
-uv run python -m tests.test_storage           # Phase 2 (11 tests)
-uv run python -m tests.test_gmail_client      # Phase 3 (6 tests)
-uv run python -m tests.test_agent_unit        # Phase 4 (9 unit tests)
-uv run python -m tests.test_agent             # Phase 4 (8 integration tests)
-uv run python -m tests.test_processor         # Phase 5 (7 tests)
-uv run python -m tests.test_cli               # Phase 6 (8 tests)
-uv run python -m tests.test_cli_integration   # Phase 6 (2 tests)
-
-# Personalization tests
-uv run python -m tests.test_personalization_models  # Phase 8A (13 tests)
-uv run python -m tests.test_onboarding              # Phase 8B (14 tests)
-uv run python -m tests.test_article_extractor       # Phase 8C (18 tests)
-```
-
-**Total:** 96 tests passing
 
 ---
 
@@ -140,37 +126,26 @@ EMAIL_ADDRESS=you@gmail.com
 EMAIL_PASSWORD=xxxx-xxxx-xxxx-xxxx  # Gmail app password
 GEMINI_API_KEY=xxx
 
-# Optional (defaults shown)
+# Optional
 DATABASE_URL=sqlite:///./newsletter_monitor.db
-IMAP_SERVER=imap.gmail.com
-IMAP_PORT=993
-LOG_LEVEL=INFO
 AGENT_MODEL=gemini-2.0-flash-exp
 AGENT_TEMPERATURE=0.1
+LOG_LEVEL=INFO
 ```
 
 ---
 
-## Project Structure
+## Testing
 
-```
-backend/
-├── src/
-│   ├── config/settings.py          # Pydantic settings
-│   ├── storage/
-│   │   ├── models.py               # SQLAlchemy models (6 tables)
-│   │   └── repository.py           # Data access layer
-│   ├── personalization/            # Phase 8
-│   │   ├── __init__.py             # PREDEFINED_TOPICS
-│   │   ├── onboarding.py           # Interactive preference setup
-│   │   └── article_extractor.py    # Gemini article extraction
-│   ├── email_monitor/
-│   │   ├── gmail_client.py         # IMAP client
-│   │   ├── agent.py                # Newsletter classification
-│   │   └── processor.py            # Orchestration
-│   └── main.py                     # CLI entry point
-├── tests/                          # 10 test files, 96 tests
-└── examples/                       # Demo scripts
+```bash
+cd backend
+
+# Run all tests
+uv run python -m pytest tests/ -v
+
+# Run specific phase
+uv run python -m pytest tests/test_relevance_scorer.py tests/test_relevance_integration.py -v  # Phase 8D
+uv run python -m pytest tests/test_preference_learner.py -v  # Phase 8F
 ```
 
 ---
@@ -178,29 +153,39 @@ backend/
 ## Phase 8 Implementation Details
 
 ### 8A: Database Models
-
-- **UserProfile:** Stores tiered interests as JSON `{"high": [...], "medium": [...], "low": [...]}`
-- **Article:** Links to Newsletter, stores extracted topics as JSON, relevance_score 0-100
-- **ArticleFeedback:** Rating 1-5 (NULL = skipped), CASCADE delete on article removal
+- **UserProfile:** Tiered interests as JSON `{"high": [], "medium": [], "low": []}`
+- **Article:** Topics as JSON, relevance_score 0-100
+- **ArticleFeedback:** Rating 1-5 (NULL = skipped), CASCADE delete
 
 ### 8B: User Onboarding
-
-- Interactive CLI: Select topics → Assign to HIGH/MEDIUM/LOW tiers
-- Input validation: comma-separated numbers, range checks, duplicate prevention
-- Graceful cancellation (Ctrl+C), efficient single-write profile creation
+- Interactive CLI: Select from 12 predefined topics
+- Assign to HIGH/MEDIUM/LOW priority tiers
+- Input validation, graceful cancellation
 
 ### 8C: Article Extraction
+- **Agentic mode (default):** Trust Gemini output directly
+- **Defensive mode:** Optional fuzzy matching (12 rules)
+- Retry logic with exponential backoff
 
-- **Agentic mode (default):** Trust Gemini to return exact predefined categories
-- **Defensive mode:** Optional fuzzy matching with 12 normalization rules
-- JSON cleaning handles markdown, nested objects, malformed responses
-- Retry logic with exponential backoff for rate limits
+### 8D: Relevance Scoring
+- **Weights:** HIGH=50, MEDIUM=30, LOW=15 points per topic match
+- **Case-insensitive:** `"ai & machine learning"` matches `"AI & Machine Learning"`
+- **Deduplication:** Each unique topic counts once
+- **Capped at 100:** Maximum relevance score
 
-### 8D-8F: Planned
+### 8E: Recommendation CLI
+- **Interactive display:** Article title, summary, URL, topics, relevance score
+- **Rating input:** 1-5 stars, 's' to skip, 'q' to quit session
+- **Feedback storage:** Saved to ArticleFeedback table with user_id
+- **Session summary:** Stats with rating distribution, quality feedback
+- **Filters:** `--threshold` for minimum relevance, `--limit` for max articles
 
-- **8D:** Relevance scoring with weighted topics (HIGH=1.0, MEDIUM=0.5, LOW=0.2)
-- **8E:** Article display with star rating input, session summaries
-- **8F:** Gradual weight adjustment based on feedback, conflict detection
+### 8F: Preference Learning
+- **Fully deterministic:** No AI/LLM calls, pure numerical analysis
+- **Promotion rules:** Avg rating >= 4.0 with 3+ ratings -> promote to higher tier
+- **Demotion rules:** Avg rating <= 2.0 with 3+ ratings -> demote to lower tier
+- **New topics:** Discovered topics with high ratings -> add as medium tier
+- **Removals:** Low tier topics with very low ratings -> suggest removal
 
 ---
 
@@ -209,11 +194,11 @@ backend/
 | Choice | Rationale |
 |--------|-----------|
 | Gmail IMAP | Simple app password vs OAuth2 complexity |
-| Gemini 2.0 Flash | Free tier, fast, structured output |
-| SQLite | Zero config, SQLAlchemy enables easy PostgreSQL migration |
+| Gemini Flash | Free tier, fast, structured output |
+| SQLite + SQLAlchemy | Zero config, easy PostgreSQL migration |
 | UV | 10-100x faster than pip |
-| Repository pattern | Clean data access, testable |
-| Agentic AI mode | Trust modern models, reduce hardcoded rules |
+| Agentic AI | Trust modern models, minimize hardcoded rules |
+| Case-insensitive matching | Robust against LLM output variations |
 
 ---
 
@@ -221,8 +206,7 @@ backend/
 
 | Phase | Feature |
 |-------|---------|
-| 9 | Podcast generation (TTS from 5-star articles) |
+| 9 | Podcast generation (TTS from high-rated articles) |
 | 10 | FastAPI REST API |
 | 11 | Real-time Gmail push notifications |
 | 12 | Next.js dashboard |
-| 13 | Production (PostgreSQL, Docker) |

@@ -8,6 +8,8 @@ This module provides:
 """
 
 from .relevance_scorer import RelevanceScorer
+from .recommendations import run_recommendations, check_recommendations_available
+from .preference_learner import PreferenceLearner, run_preference_learning
 
 # Predefined topic categories for user preferences
 PREDEFINED_TOPICS: list[str] = [
@@ -25,4 +27,11 @@ PREDEFINED_TOPICS: list[str] = [
     "Career / Tech Industry News",
 ]
 
-__all__ = ["PREDEFINED_TOPICS", "RelevanceScorer"]
+__all__ = [
+    "PREDEFINED_TOPICS",
+    "RelevanceScorer",
+    "run_recommendations",
+    "check_recommendations_available",
+    "PreferenceLearner",
+    "run_preference_learning",
+]

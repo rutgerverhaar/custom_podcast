@@ -22,6 +22,8 @@ from .config import settings
 from .email_monitor import EmailProcessor, GmailClient, NewsletterAgent
 from .storage import init_database, get_engine, NewsletterRepository
 from .personalization.onboarding import run_onboarding, reset_preferences
+from .personalization.recommendations import run_recommendations
+from .personalization.preference_learner import run_preference_learning
 
 
 def setup_logging(verbose: bool = False) -> None:
@@ -63,6 +65,9 @@ Examples:
   uv run python -m src.main --stats            # Show stats only, no processing
   uv run python -m src.main --onboarding       # Set up personalized preferences
   uv run python -m src.main --reset-preferences # Clear all preferences
+  uv run python -m src.main --recommend        # View personalized recommendations
+  uv run python -m src.main --recommend --threshold 70  # Custom threshold
+  uv run python -m src.main --learn-preferences # Update preferences based on feedback
 
 Note: Requires .env file with EMAIL_ADDRESS, EMAIL_PASSWORD, and GEMINI_API_KEY
         """,
@@ -105,6 +110,40 @@ Note: Requires .env file with EMAIL_ADDRESS, EMAIL_PASSWORD, and GEMINI_API_KEY
         "--reset-preferences",
         action="store_true",
         help="Delete all user preferences and feedback",
+    )
+
+    parser.add_argument(
+        "--recommend",
+        action="store_true",
+        help="Show personalized article recommendations and collect ratings",
+    )
+
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=50.0,
+        metavar="N",
+        help="Minimum relevance score for recommendations (0-100, default: 50)",
+    )
+
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        metavar="N",
+        help="Maximum recommendations per session (default: 10)",
+    )
+
+    parser.add_argument(
+        "--learn-preferences",
+        action="store_true",
+        help="Analyze feedback and suggest preference tier changes",
+    )
+
+    parser.add_argument(
+        "--auto-apply",
+        action="store_true",
+        help="Automatically apply preference changes without confirmation",
     )
 
     return parser.parse_args()
@@ -213,6 +252,30 @@ def main() -> int:
             logger.info("Resetting user preferences...")
             reset_preferences(repo)
             return 0
+
+        if args.recommend:
+            logger.info("Starting recommendation session...")
+            # Validate threshold and limit
+            if not (0.0 <= args.threshold <= 100.0):
+                logger.error("Threshold must be between 0 and 100")
+                return 1
+            if args.limit < 1:
+                logger.error("Limit must be at least 1")
+                return 1
+            success = run_recommendations(
+                repo=repo,
+                threshold=args.threshold,
+                limit=args.limit,
+            )
+            return 0 if success else 1
+
+        if args.learn_preferences:
+            logger.info("Starting preference learning...")
+            success = run_preference_learning(
+                repo=repo,
+                auto_apply=args.auto_apply,
+            )
+            return 0 if success else 1
 
         # Initialize components (for normal processing modes)
         logger.info("Initializing Gmail client...")

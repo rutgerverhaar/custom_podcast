@@ -2,7 +2,7 @@
 
 AI-powered email monitoring for Gmail that classifies tech/AI newsletters using Gemini 2.0 Flash. Backend-only (Python + UV), architected for future Next.js frontend.
 
-**Current Status:** ✅ Phases 0-4 Complete | 🔨 Phase 5-7 In Progress
+**Current Status:** ✅ Phases 0-6 Complete | 🔨 Phase 7 In Progress
 
 ---
 
@@ -161,15 +161,56 @@ examples/run_full_workflow.py    # Complete workflow demo
 - Resource cleanup fixes (no database connection leaks)
 - Uses modern timezone-aware datetime API
 
-### 🔨 Phase 5: Processor (Pending)
-**Planned:**
-- `src/email_monitor/processor.py`
-- Orchestrate: Fetch → Classify → Save → Update timestamp
+### ✅ Phase 5: Email Processor (Complete)
+**Implemented:**
+- `src/email_monitor/processor.py` - EmailProcessor orchestration class
+- `src/email_monitor/processor.py` - ProcessingStats dataclass
+- Complete workflow: Fetch → Classify → Save → Update timestamp
+- Incremental processing with last check timestamp
+- Error resilience (continues processing on individual email failures)
+- Input validation (max_emails > 0, timestamp not future)
+- Integration tests (7 comprehensive tests)
 
-### 🔨 Phase 6: CLI (Pending)
-**Planned:**
-- `src/main.py`
-- Entry point for manual processing
+**Files Created:**
+```
+src/email_monitor/processor.py      # EmailProcessor + ProcessingStats
+tests/test_processor.py              # 7 integration tests
+examples/use_processor.py            # Clean API usage example
+```
+
+**Key Features:**
+- Clean orchestration (coordinates components without business logic)
+- Comprehensive statistics tracking (fetched, processed, found, saved, errors, time)
+- Automatic incremental processing (uses repository timestamp)
+- First run defaults to 7-day lookback window
+- Error handling for timestamp update failures
+- Immutable ProcessingStats (no mutation)
+
+### ✅ Phase 6: CLI Application (Complete)
+**Implemented:**
+- `src/main.py` - User-facing CLI with argparse
+- Three operational modes: normal, dry-run, stats-only
+- Colored logging with configurable verbosity (loguru)
+- User-friendly output formatting with banners and statistics
+- Comprehensive error handling with helpful messages
+- Resource cleanup with try/finally pattern
+- 10 passing tests (8 unit + 2 integration)
+
+**Files Created:**
+```
+src/main.py                      # CLI entry point (269 lines)
+tests/test_cli.py                # 8 comprehensive tests
+tests/test_cli_integration.py    # End-to-end workflow test
+examples/use_cli.md              # CLI usage documentation
+```
+
+**Key Features:**
+- Command-line arguments: --max-emails, --dry-run, --stats, --verbose
+- Beautiful formatted output with banners and aligned columns
+- Guaranteed resource cleanup in all exit paths (including errors)
+- Exit codes: 0 for success, 1 for errors
+- KeyboardInterrupt (Ctrl+C) support
+- Helpful troubleshooting messages
 
 ### 🔨 Phase 7: Documentation (Pending)
 **Planned:**
@@ -189,12 +230,12 @@ GmailClient (IMAP) ✅ → Email → NewsletterAgent (Gemini) ✅ → Classifica
                                                          Repository (SQLAlchemy) ✅ → SQLite ✅
 ```
 
-**Full Architecture (when complete):**
+**Full Architecture (current):**
 ```
-User runs CLI → EmailProcessor 🔨
-                    ├→ GmailClient (IMAP) ✅
-                    ├→ NewsletterAgent (Gemini) ✅
-                    └→ Repository (SQLite) ✅
+User runs CLI ✅ → EmailProcessor ✅
+                      ├→ GmailClient (IMAP) ✅
+                      ├→ NewsletterAgent (Gemini) ✅
+                      └→ Repository (SQLite) ✅
 ```
 
 ---
@@ -270,10 +311,49 @@ Summary:
   - Model name normalization: OK
 ```
 
-**Run complete workflow demo:**
+**Run email processor tests:**
 ```bash
 cd backend
-uv run python -m examples.run_full_workflow
+uv run python -m tests.test_processor
+```
+
+**Expected output:**
+```
+[PASS] All EmailProcessor tests passed!
+Summary:
+  - Database initialization: OK
+  - Component initialization: OK
+  - Gmail connection: OK
+  - process_new_emails: OK
+  - get_summary: OK
+  - Incremental processing: OK
+  - Database persistence: OK
+```
+
+**Run CLI tests:**
+```bash
+cd backend
+uv run python -m tests.test_cli
+uv run python -m tests.test_cli_integration
+```
+
+**Expected output:**
+```
+[PASS] All CLI tests passed! (8/8)
+[PASS] CLI integration test complete!
+Summary:
+  - Help output: OK
+  - Module imports: OK
+  - Argument parsing: OK
+  - Dry-run mode: OK
+  - Stats mode: OK
+```
+
+**Run complete workflow examples:**
+```bash
+cd backend
+uv run python -m examples.run_full_workflow  # Original demo
+uv run python -m examples.use_processor      # Clean EmailProcessor API
 ```
 *Note: Requires API quota. Demonstrates: Fetch → Classify → Save*
 
@@ -281,7 +361,8 @@ uv run python -m examples.run_full_workflow
 - ✅ Database layer: 11 tests passing
 - ✅ Gmail IMAP: 6 integration tests passing
 - ✅ AI Agent: 9 unit tests + 8 integration tests passing
-- 🔨 Full Workflow Integration: Pending (Phase 5)
+- ✅ Email Processor: 7 integration tests passing
+- ✅ CLI Application: 8 unit tests + 2 integration tests passing
 
 ---
 
@@ -346,20 +427,26 @@ backend/
 │   │   ├── __init__.py
 │   │   ├── models.py           # ✅ SQLAlchemy models
 │   │   └── repository.py       # ✅ Data access layer
-│   └── email_monitor/
-│       ├── __init__.py
-│       ├── gmail_client.py     # ✅ Gmail IMAP client
-│       ├── agent.py            # ✅ NewsletterAgent (Phase 4)
-│       └── processor.py        # 🔨 Pending (Phase 5)
+│   ├── email_monitor/
+│   │   ├── __init__.py
+│   │   ├── gmail_client.py     # ✅ Gmail IMAP client
+│   │   ├── agent.py            # ✅ NewsletterAgent (Phase 4)
+│   │   └── processor.py        # ✅ EmailProcessor (Phase 5)
+│   └── main.py                 # ✅ CLI entry point (Phase 6)
 ├── tests/
 │   ├── __init__.py
 │   ├── test_storage.py         # ✅ 11 passing tests
 │   ├── test_gmail_client.py    # ✅ 6 passing tests
 │   ├── test_agent_unit.py      # ✅ 9 unit tests
-│   └── test_agent.py           # ✅ 8 integration tests
+│   ├── test_agent.py           # ✅ 8 integration tests
+│   ├── test_processor.py       # ✅ 7 integration tests
+│   ├── test_cli.py             # ✅ 8 unit tests
+│   └── test_cli_integration.py # ✅ 2 integration tests
 └── examples/
     ├── __init__.py
     ├── run_full_workflow.py    # ✅ Complete workflow demo
+    ├── use_processor.py        # ✅ EmailProcessor API demo
+    ├── use_cli.md              # ✅ CLI usage guide
     └── test_agent_example.py   # Manual testing example
 ```
 
@@ -395,7 +482,17 @@ dependencies = [
 
 **To continue development:**
 ```
-/execute phase=5  # Implement EmailProcessor orchestration
+/execute phase=7  # Final documentation updates
+```
+
+**To use the CLI:**
+```bash
+cd backend
+uv run python -m src.main --help          # View all options
+uv run python -m src.main --dry-run       # Test connection
+uv run python -m src.main --stats         # View statistics
+uv run python -m src.main                 # Process emails (default 50)
+uv run python -m src.main --max-emails 100 --verbose  # Process 100 with debug logs
 ```
 
 **To test current implementation:**
@@ -405,5 +502,6 @@ uv run python -m tests.test_storage       # Phase 2
 uv run python -m tests.test_gmail_client  # Phase 3
 uv run python -m tests.test_agent_unit    # Phase 4 (unit)
 uv run python -m tests.test_agent         # Phase 4 (integration - requires quota)
-uv run python -m examples.run_full_workflow  # Full demo
+uv run python -m tests.test_processor     # Phase 5 (integration - requires quota)
+uv run python -m tests.test_cli           # Phase 6 (unit + integration)
 ```

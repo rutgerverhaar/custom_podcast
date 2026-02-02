@@ -84,7 +84,7 @@ class GmailClient:
     def get_emails_since(
         self,
         since_timestamp: Optional[datetime] = None,
-        max_results: int = 50,
+        max_results: int = 5,
     ) -> list[Email]:
         """Fetch emails from inbox since a specific timestamp.
 

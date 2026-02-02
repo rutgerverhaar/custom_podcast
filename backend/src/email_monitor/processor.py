@@ -107,6 +107,7 @@ class EmailProcessor:
             ProcessingStats with results of the processing run
 
         Raises:
+            ValueError: If max_emails <= 0 or since_timestamp is in the future
             Exception: If critical error occurs (propagates after logging)
 
         Example:
@@ -114,6 +115,13 @@ class EmailProcessor:
             >>> print(f"Processed {stats.emails_processed} emails")
             >>> print(f"Found {stats.newsletters_found} newsletters")
         """
+        # Validate inputs
+        if max_emails <= 0:
+            raise ValueError(f"max_emails must be positive, got {max_emails}")
+
+        if since_timestamp and since_timestamp > datetime.now(timezone.utc):
+            raise ValueError("since_timestamp cannot be in the future")
+
         start_time = datetime.now(timezone.utc)
 
         try:
@@ -152,19 +160,30 @@ class EmailProcessor:
             stats = self._process_emails(emails)
 
             # Step 4: Update last check timestamp
-            self.repository.update_last_check_timestamp(datetime.now(timezone.utc))
-            logger.info("Updated last check timestamp")
+            try:
+                self.repository.update_last_check_timestamp(datetime.now(timezone.utc))
+                logger.info("Updated last check timestamp")
+            except Exception as e:
+                logger.error(f"Failed to update timestamp - next run may reprocess emails: {e}")
+                # Don't raise - we still want to return stats
 
-            # Calculate total time
+            # Calculate total time and return new stats instance (avoid mutation)
             end_time = datetime.now(timezone.utc)
-            stats.processing_time_seconds = (end_time - start_time).total_seconds()
+            processing_time = (end_time - start_time).total_seconds()
 
             logger.info(
                 f"Processing complete: {stats.emails_processed}/{stats.emails_fetched} processed, "
                 f"{stats.newsletters_found} newsletters found, {stats.errors} errors"
             )
 
-            return stats
+            return ProcessingStats(
+                emails_fetched=stats.emails_fetched,
+                emails_processed=stats.emails_processed,
+                newsletters_found=stats.newsletters_found,
+                newsletters_saved=stats.newsletters_saved,
+                errors=stats.errors,
+                processing_time_seconds=processing_time,
+            )
 
         except Exception as e:
             logger.error(f"Critical error in process_new_emails: {e}")
@@ -217,6 +236,8 @@ class EmailProcessor:
                 else:
                     logger.debug(f"Not a newsletter: {email.sender} ({result.confidence})")
 
+                # Count as processed only after successful classification (not saved)
+                # This means: emails_processed + errors = emails_fetched
                 emails_processed += 1
 
             except Exception as e:

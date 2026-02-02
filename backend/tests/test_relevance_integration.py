@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from src.storage.models import Base, Newsletter, UserProfile, Article
 from src.storage.repository import NewsletterRepository
 from src.personalization.relevance_scorer import RelevanceScorer
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 @pytest.fixture
@@ -19,6 +19,7 @@ def db_session():
     session = Session()
     yield session
     session.close()
+    engine.dispose()
 
 
 @pytest.fixture
@@ -54,7 +55,7 @@ class TestRelevanceIntegration:
             message_id="msg_001",
             sender="newsletter@example.com",
             subject="Tech Weekly",
-            received_date=datetime.utcnow(),
+            received_date=datetime.now(timezone.utc),
         )
 
         # 3. Create articles
@@ -112,7 +113,7 @@ class TestRelevanceIntegration:
             message_id="msg_002",
             sender="test@example.com",
             subject="Test",
-            received_date=datetime.utcnow(),
+            received_date=datetime.now(timezone.utc),
         )
 
         # Create articles - some scored, some not
@@ -159,7 +160,7 @@ class TestRelevanceIntegration:
             message_id="msg_003",
             sender="test@example.com",
             subject="Test",
-            received_date=datetime.utcnow(),
+            received_date=datetime.now(timezone.utc),
         )
 
         # Create multiple articles
@@ -199,7 +200,7 @@ class TestRelevanceIntegration:
             message_id="msg_004",
             sender="test@example.com",
             subject="Test",
-            received_date=datetime.utcnow(),
+            received_date=datetime.now(timezone.utc),
         )
 
         article = repo.save_article(
@@ -236,7 +237,7 @@ class TestRelevanceIntegration:
             message_id="msg_005",
             sender="test@example.com",
             subject="Test",
-            received_date=datetime.utcnow(),
+            received_date=datetime.now(timezone.utc),
         )
 
         # Create articles with different scores
@@ -293,7 +294,7 @@ class TestRelevanceIntegration:
             message_id="msg_006",
             sender="test@example.com",
             subject="Test",
-            received_date=datetime.utcnow(),
+            received_date=datetime.now(timezone.utc),
         )
 
         article = repo.save_article(
@@ -343,7 +344,7 @@ class TestRelevanceIntegration:
             message_id="msg_007",
             sender="test@example.com",
             subject="Test",
-            received_date=datetime.utcnow(),
+            received_date=datetime.now(timezone.utc),
         )
 
         article = repo.save_article(

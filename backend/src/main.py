@@ -4,8 +4,8 @@ This is the user-facing command-line interface for the newsletter monitoring sys
 It orchestrates the complete workflow: Fetch → Classify → Save newsletters.
 
 Usage:
-    uv run python -m src.main                    # Process with defaults
-    uv run python -m src.main --max-emails 100   # Process up to 100 emails
+    uv run python -m src.main                    # Process 1 email (default)
+    uv run python -m src.main --max-emails 10    # Process up to 10 emails
     uv run python -m src.main --dry-run          # Test without processing
     uv run python -m src.main --verbose          # Show detailed logs
 """
@@ -21,6 +21,7 @@ from sqlalchemy.orm import sessionmaker
 from .config import settings
 from .email_monitor import EmailProcessor, GmailClient, NewsletterAgent
 from .storage import init_database, get_engine, NewsletterRepository
+from .personalization.onboarding import run_onboarding, reset_preferences
 
 
 def setup_logging(verbose: bool = False) -> None:
@@ -55,11 +56,13 @@ def parse_arguments() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  uv run python -m src.main                    # Process new emails (default 50)
-  uv run python -m src.main --max-emails 100   # Process up to 100 emails
+  uv run python -m src.main                    # Process 1 email (default)
+  uv run python -m src.main --max-emails 10    # Process up to 10 emails
   uv run python -m src.main --dry-run          # Test connection without processing
   uv run python -m src.main --verbose          # Show detailed debug logs
   uv run python -m src.main --stats            # Show stats only, no processing
+  uv run python -m src.main --onboarding       # Set up personalized preferences
+  uv run python -m src.main --reset-preferences # Clear all preferences
 
 Note: Requires .env file with EMAIL_ADDRESS, EMAIL_PASSWORD, and GEMINI_API_KEY
         """,
@@ -68,9 +71,9 @@ Note: Requires .env file with EMAIL_ADDRESS, EMAIL_PASSWORD, and GEMINI_API_KEY
     parser.add_argument(
         "--max-emails",
         type=int,
-        default=50,
+        default=1,
         metavar="N",
-        help="Maximum number of emails to process (default: 50)",
+        help="Maximum number of emails to process (default: 1)",
     )
 
     parser.add_argument(
@@ -92,14 +95,30 @@ Note: Requires .env file with EMAIL_ADDRESS, EMAIL_PASSWORD, and GEMINI_API_KEY
         help="Enable verbose debug logging",
     )
 
+    parser.add_argument(
+        "--onboarding",
+        action="store_true",
+        help="Run interactive preference setup questionnaire",
+    )
+
+    parser.add_argument(
+        "--reset-preferences",
+        action="store_true",
+        help="Delete all user preferences and feedback",
+    )
+
     return parser.parse_args()
 
 
-def print_banner() -> None:
-    """Print application banner."""
+def print_banner(model_name: str) -> None:
+    """Print application banner.
+    
+    Args:
+        model_name: Name of the Gemini model being used
+    """
     print("=" * 70)
     print("  Newsletter Monitor - AI-Powered Gmail Newsletter Detection")
-    print("  Powered by Gemini 2.0 Flash")
+    print(f"  Powered by {model_name}")
     print("=" * 70)
     print()
 
@@ -168,7 +187,7 @@ def main() -> int:
     setup_logging(verbose=args.verbose)
 
     # Print banner
-    print_banner()
+    print_banner(model_name=settings.agent_model)
 
     # Initialize variables for cleanup in finally block
     session = None
@@ -184,7 +203,18 @@ def main() -> int:
         repo = NewsletterRepository(session)
         logger.info("Database initialized")
 
-        # Initialize components
+        # Handle onboarding and preference reset modes (don't need Gmail/AI)
+        if args.onboarding:
+            logger.info("Starting onboarding flow...")
+            success = run_onboarding(repo)
+            return 0 if success else 1
+
+        if args.reset_preferences:
+            logger.info("Resetting user preferences...")
+            reset_preferences(repo)
+            return 0
+
+        # Initialize components (for normal processing modes)
         logger.info("Initializing Gmail client...")
         gmail_client = GmailClient(
             email_address=settings.email_address,
@@ -230,7 +260,8 @@ def main() -> int:
             return 0
 
         # Normal processing mode
-        print(f"\nProcessing up to {args.max_emails} new emails...")
+        email_word = "email" if args.max_emails == 1 else "emails"
+        print(f"\nProcessing up to {args.max_emails} new {email_word}...")
         print("This may take a few moments...\n")
 
         stats = processor.process_new_emails(max_emails=args.max_emails)

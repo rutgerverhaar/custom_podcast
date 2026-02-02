@@ -179,3 +179,85 @@ class GmailClient:
         except Exception as e:
             logger.error(f"Failed to fetch emails: {e}")
             raise
+    
+    def get_full_email_body(self, message_id: str, search_limit: int = 1000) -> Optional[str]:
+        """Fetch complete email body for a specific message.
+        
+        Args:
+            message_id: RFC Message-ID or UID (e.g., "<abc@mail.gmail.com>" or "uid-123")
+            search_limit: For RFC Message-ID lookups, how many recent emails to search
+            
+        Returns:
+            Full email body text (HTML tags stripped) or None if not found
+            
+        Note:
+            RFC Message-ID search is limited to the most recent `search_limit` emails.
+            If the target email is older, it may not be found. For better performance
+            with known emails, use UID-based message_id ("uid-123").
+            
+        Raises:
+            ValueError: If message_id format is invalid
+            Exception: For IMAP connection or authentication errors
+            
+        Example:
+            >>> client = GmailClient(...)
+            >>> body = client.get_full_email_body("<abc@mail.gmail.com>")
+            >>> print(body[:100])
+        """
+        try:
+            with MailBox(self.imap_server, self.imap_port).login(
+                self.email_address, self.email_password
+            ) as mailbox:
+                mailbox.folder.set("INBOX")
+                
+                # Determine if message_id is RFC Message-ID or UID
+                if message_id.startswith("uid-"):
+                    # UID-based lookup with validation
+                    uid_str = message_id.replace("uid-", "")
+                    try:
+                        uid = int(uid_str)
+                        if uid <= 0:
+                            raise ValueError("UID must be positive")
+                    except ValueError as e:
+                        raise ValueError(f"Invalid UID format in message_id '{message_id}': {e}")
+                    
+                    messages = list(mailbox.fetch(AND(uid=uid)))
+                else:
+                    # RFC Message-ID lookup (search recent messages)
+                    # imap_tools doesn't have direct Message-ID search, so fetch and filter
+                    # This is less efficient but works for all cases
+                    messages = []
+                    for msg in mailbox.fetch(limit=search_limit, reverse=True):
+                        rfc_id = msg.headers.get('Message-ID')
+                        
+                        # Handle both string and list returns from headers.get()
+                        rfc_id_value = rfc_id[0] if isinstance(rfc_id, (list, tuple)) and rfc_id else rfc_id
+                        
+                        if rfc_id_value and rfc_id_value == message_id:
+                            messages.append(msg)
+                            break
+                
+                if not messages:
+                    logger.warning(f"Email not found: {message_id}")
+                    return None
+                
+                msg = messages[0]
+                
+                # Get full body (prefer text, fallback to HTML with tag stripping)
+                full_body = ""
+                if msg.text:
+                    full_body = msg.text
+                elif msg.html:
+                    # Strip HTML tags and decode entities
+                    text = re.sub(r'<[^>]+>', '', msg.html)
+                    full_body = unescape(text)
+                
+                logger.info(f"Retrieved full body for {message_id} ({len(full_body)} chars)")
+                return full_body.strip()
+                
+        except ValueError:
+            # Re-raise validation errors
+            raise
+        except Exception as e:
+            logger.error(f"Failed to fetch full email body: {e}")
+            raise

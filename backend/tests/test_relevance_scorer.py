@@ -17,6 +17,30 @@ class TestRelevanceScorer:
         assert scorer.TIER_WEIGHTS["medium"] == 30
         assert scorer.TIER_WEIGHTS["low"] == 15
 
+    def test_none_article_raises_error(self):
+        """Test that None article raises ValueError."""
+        scorer = RelevanceScorer()
+        profile = UserProfile(
+            user_id="test_user",
+            interests={"high": ["AI"], "medium": [], "low": []},
+        )
+
+        with pytest.raises(ValueError, match="Article cannot be None"):
+            scorer.calculate_score(None, profile)
+
+    def test_none_profile_raises_error(self):
+        """Test that None profile raises ValueError."""
+        scorer = RelevanceScorer()
+        article = Article(
+            id=1,
+            newsletter_id=1,
+            title="Test",
+            topics=["AI"],
+        )
+
+        with pytest.raises(ValueError, match="UserProfile cannot be None"):
+            scorer.calculate_score(article, None)
+
     def test_single_high_match(self):
         """Test article with one HIGH tier topic match."""
         scorer = RelevanceScorer()
@@ -190,6 +214,49 @@ class TestRelevanceScorer:
         score = scorer.calculate_score(article, profile)
         assert score == 0.0
 
+    def test_case_insensitive_matching(self):
+        """Test that topic matching is case-insensitive."""
+        scorer = RelevanceScorer()
+
+        profile = UserProfile(
+            user_id="test_user",
+            interests={
+                "high": ["AI & Machine Learning"],
+                "medium": ["Software Development / Programming"],
+                "low": [],
+            },
+        )
+
+        # Article with lowercase topics should still match
+        article = Article(
+            id=1,
+            newsletter_id=1,
+            title="AI Article",
+            topics=["ai & machine learning", "SOFTWARE DEVELOPMENT / PROGRAMMING"],
+        )
+
+        score = scorer.calculate_score(article, profile)
+        # Should match both: 50 (HIGH) + 30 (MEDIUM) = 80
+        assert score == 80.0
+
+    def test_case_insensitive_get_tier(self):
+        """Test that get_tier_for_topic is case-insensitive."""
+        scorer = RelevanceScorer()
+
+        profile = UserProfile(
+            user_id="test_user",
+            interests={
+                "high": ["AI & Machine Learning"],
+                "medium": [],
+                "low": [],
+            },
+        )
+
+        # Different case variations should all find the tier
+        assert scorer.get_tier_for_topic("AI & Machine Learning", profile) == "high"
+        assert scorer.get_tier_for_topic("ai & machine learning", profile) == "high"
+        assert scorer.get_tier_for_topic("AI & MACHINE LEARNING", profile) == "high"
+
     def test_score_multiple_articles(self):
         """Test scoring multiple articles at once."""
         scorer = RelevanceScorer()
@@ -331,8 +398,8 @@ class TestRelevanceScorer:
         assert "0/100" in explanation
         assert "No topics found" in explanation
 
-    def test_duplicate_topics_scored_multiple_times(self):
-        """Test that duplicate topics in article are counted multiple times."""
+    def test_duplicate_topics_deduplicated(self):
+        """Test that duplicate topics in article are deduplicated before scoring."""
         scorer = RelevanceScorer()
 
         profile = UserProfile(
@@ -344,7 +411,7 @@ class TestRelevanceScorer:
             },
         )
 
-        # Article with duplicate topic
+        # Article with duplicate topic - should be counted only once
         article = Article(
             id=1,
             newsletter_id=1,
@@ -353,8 +420,8 @@ class TestRelevanceScorer:
         )
 
         score = scorer.calculate_score(article, profile)
-        # Should be 100 (50 + 50, capped)
-        assert score == 100.0
+        # Should be 50 (not 100) - each unique topic counts once
+        assert score == 50.0
 
     def test_different_tier_weights(self):
         """Test that different tiers contribute correct weights."""

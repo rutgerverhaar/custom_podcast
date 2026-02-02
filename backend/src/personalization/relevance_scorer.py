@@ -17,6 +17,12 @@ class RelevanceScorer:
     - MEDIUM tier topics: +30 points per match
     - LOW tier topics: +15 points per match
     - Score capped at 100
+    - Duplicate topics are deduplicated before scoring (each unique topic counts once)
+
+    Note:
+        Topic matching is case-insensitive. Both article topics (extracted by
+        Gemini) and user interests (from onboarding) are normalized to lowercase
+        before comparison, ensuring "AI & Machine Learning" matches "ai & machine learning".
 
     Examples:
         >>> scorer = RelevanceScorer()
@@ -44,6 +50,22 @@ class RelevanceScorer:
         """Initialize relevance scorer."""
         logger.debug("RelevanceScorer initialized")
 
+    def _normalize_topic(self, topic: str) -> str:
+        """Normalize topic string for case-insensitive comparison."""
+        return topic.lower().strip() if topic else ""
+
+    def _build_tier_lookup(self, user_profile: UserProfile) -> dict[str, str]:
+        """Build lowercase topic -> tier lookup for efficient matching.
+
+        Returns:
+            Dict mapping lowercase topic names to their tier ("high", "medium", "low")
+        """
+        lookup = {}
+        for tier in self.TIER_WEIGHTS.keys():
+            for topic in user_profile.interests.get(tier, []):
+                lookup[self._normalize_topic(topic)] = tier
+        return lookup
+
     def calculate_score(
         self,
         article: Article,
@@ -58,30 +80,60 @@ class RelevanceScorer:
         Returns:
             Relevance score (0.0-100.0)
 
+        Raises:
+            ValueError: If article or user_profile is None
+
         Example:
             >>> scorer = RelevanceScorer()
             >>> score = scorer.calculate_score(article, profile)
             >>> print(f"Relevance: {score:.1f}%")
         """
+        # Input validation
+        if article is None:
+            raise ValueError("Article cannot be None")
+        if user_profile is None:
+            raise ValueError("UserProfile cannot be None")
+
         if not article.topics:
             logger.debug(f"Article {article.id} has no topics, score=0")
             return 0.0
 
         if not user_profile.interests:
-            logger.warning(f"User {user_profile.user_id} has empty interests, score=0")
+            logger.debug(f"User {user_profile.user_id} has no interests set, score=0")
+            return 0.0
+
+        # Check if all tiers are empty
+        all_tiers_empty = all(
+            not user_profile.interests.get(tier, [])
+            for tier in self.TIER_WEIGHTS.keys()
+        )
+        if all_tiers_empty:
+            logger.debug(f"User {user_profile.user_id} has empty interests in all tiers, score=0")
             return 0.0
 
         score = 0.0
         matches = []
 
-        # Check each tier for matching topics
-        for tier, weight in self.TIER_WEIGHTS.items():
-            tier_topics = user_profile.interests.get(tier, [])
+        # Deduplicate article topics while preserving order (case-insensitive)
+        seen_normalized = set()
+        unique_topics = []
+        for topic in article.topics:
+            normalized = self._normalize_topic(topic)
+            if normalized not in seen_normalized:
+                seen_normalized.add(normalized)
+                unique_topics.append(topic)
 
-            for topic in article.topics:
-                if topic in tier_topics:
-                    score += weight
-                    matches.append(f"{topic} ({tier.upper()})")
+        # Build case-insensitive tier lookup
+        tier_lookup = self._build_tier_lookup(user_profile)
+
+        # Check each topic for matches (case-insensitive)
+        for topic in unique_topics:
+            normalized = self._normalize_topic(topic)
+            if normalized in tier_lookup:
+                tier = tier_lookup[normalized]
+                weight = self.TIER_WEIGHTS[tier]
+                score += weight
+                matches.append(f"{topic} ({tier.upper()})")
 
         # Cap at maximum score
         score = min(score, self.MAX_SCORE)
@@ -133,7 +185,7 @@ class RelevanceScorer:
         topic: str,
         user_profile: UserProfile,
     ) -> Optional[str]:
-        """Find which tier a topic belongs to in user interests.
+        """Find which tier a topic belongs to in user interests (case-insensitive).
 
         Args:
             topic: Topic string to search for
@@ -145,12 +197,12 @@ class RelevanceScorer:
         Example:
             >>> tier = scorer.get_tier_for_topic("AI & Machine Learning", profile)
             >>> print(tier)  # "high"
+            >>> tier = scorer.get_tier_for_topic("ai & machine learning", profile)
+            >>> print(tier)  # "high" (case-insensitive)
         """
-        for tier, topics in user_profile.interests.items():
-            if topic in topics:
-                return tier
-
-        return None
+        tier_lookup = self._build_tier_lookup(user_profile)
+        normalized = self._normalize_topic(topic)
+        return tier_lookup.get(normalized)
 
     def explain_score(
         self,
@@ -166,6 +218,9 @@ class RelevanceScorer:
         Returns:
             Formatted explanation string
 
+        Raises:
+            ValueError: If article or user_profile is None
+
         Example:
             >>> explanation = scorer.explain_score(article, profile)
             >>> print(explanation)
@@ -173,19 +228,38 @@ class RelevanceScorer:
             - AI & Machine Learning (HIGH): +50
             - Python (MEDIUM): +30
         """
+        # Input validation
+        if article is None:
+            raise ValueError("Article cannot be None")
+        if user_profile is None:
+            raise ValueError("UserProfile cannot be None")
+
         if not article.topics:
             return "Relevance: 0/100\nNo topics found"
 
         score = 0.0
         lines = []
 
-        for tier, weight in self.TIER_WEIGHTS.items():
-            tier_topics = user_profile.interests.get(tier, [])
+        # Deduplicate article topics while preserving order (case-insensitive)
+        seen_normalized = set()
+        unique_topics = []
+        for topic in article.topics:
+            normalized = self._normalize_topic(topic)
+            if normalized not in seen_normalized:
+                seen_normalized.add(normalized)
+                unique_topics.append(topic)
 
-            for topic in article.topics:
-                if topic in tier_topics:
-                    score += weight
-                    lines.append(f"- {topic} ({tier.upper()}): +{weight}")
+        # Build case-insensitive tier lookup
+        tier_lookup = self._build_tier_lookup(user_profile)
+
+        # Check each topic for matches (case-insensitive)
+        for topic in unique_topics:
+            normalized = self._normalize_topic(topic)
+            if normalized in tier_lookup:
+                tier = tier_lookup[normalized]
+                weight = self.TIER_WEIGHTS[tier]
+                score += weight
+                lines.append(f"- {topic} ({tier.upper()}): +{weight}")
 
         score = min(score, self.MAX_SCORE)
 

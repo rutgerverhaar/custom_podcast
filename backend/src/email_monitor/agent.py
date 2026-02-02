@@ -1,4 +1,4 @@
-"""Newsletter classification agent using Gemini 2.0 Flash."""
+"""Newsletter classification agent using Google Gemini."""
 
 import google.generativeai as genai
 from dataclasses import dataclass
@@ -65,12 +65,12 @@ REASON: This is a transactional order confirmation email
 
 Now analyze the email above:"""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.0-flash", temperature: float = 0.1):
+    def __init__(self, api_key: str, model: str, temperature: float = 0.1):
         """Initialize newsletter classification agent.
 
         Args:
             api_key: Google Gemini API key
-            model: Gemini model to use for classification (e.g., "gemini-2.0-flash")
+            model: Gemini model to use (configured via AGENT_MODEL in .env)
             temperature: LLM temperature (0.0-1.0, lower = more deterministic)
 
         Example:

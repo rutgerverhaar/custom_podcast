@@ -1,51 +1,99 @@
 # CLI Usage Guide
 
-The Newsletter Monitor CLI provides a simple command-line interface for monitoring Gmail newsletters.
+The Newsletter Monitor CLI provides a command-line interface for monitoring Gmail newsletters and managing personalized recommendations.
 
-## Basic Usage
+## Quick Reference
 
-### Process New Emails (Default)
+```bash
+# Core commands
+uv run python -m src.main                    # Process emails
+uv run python -m src.main --dry-run          # Test connection
+uv run python -m src.main --stats            # View statistics
+
+# Personalization (Phase 8)
+uv run python -m src.main --onboarding       # Set up preferences
+uv run python -m src.main --reset-preferences # Clear all data
+```
+
+---
+
+## Email Processing
+
+### Process New Emails
 ```bash
 uv run python -m src.main
 ```
-Processes up to 50 new emails (default), classifies them, and saves newsletters to the database.
+Processes emails (default: 1), classifies them with AI, and saves newsletters to the database.
 
-### Process More Emails
+### Process Multiple Emails
 ```bash
-uv run python -m src.main --max-emails 100
+uv run python -m src.main --max-emails 50
 ```
-Process up to 100 emails in one run.
+Process up to 50 emails in one run.
 
 ### Test Connection (Dry Run)
 ```bash
 uv run python -m src.main --dry-run
 ```
-Tests the Gmail connection and shows current statistics without processing any emails. Useful for:
-- Verifying credentials are correct
-- Checking if the system is set up properly
-- Viewing current database stats
+Tests Gmail connection and shows statistics without processing. Useful for:
+- Verifying credentials
+- Checking system setup
+- Viewing database stats
 
 ### View Statistics Only
 ```bash
 uv run python -m src.main --stats
 ```
-Shows current statistics (total newsletters stored, last check time) without processing new emails.
+Shows current statistics without processing new emails.
 
 ### Verbose Logging
 ```bash
 uv run python -m src.main --verbose
+uv run python -m src.main --max-emails 50 --verbose
 ```
-Enables DEBUG-level logging to see detailed information about:
-- Email fetching process
-- Classification decisions
-- Database operations
+Enables DEBUG-level logging for troubleshooting.
 
-You can combine flags:
+---
+
+## Personalization (Phase 8)
+
+### Set Up Preferences
 ```bash
-uv run python -m src.main --max-emails 200 --verbose
+uv run python -m src.main --onboarding
 ```
 
-## Output Example
+Interactive questionnaire to configure your interests:
+
+1. **Select Topics** - Choose from 12 predefined categories
+2. **Assign Priorities** - Rank as HIGH, MEDIUM, or LOW
+
+Example session:
+```
+Select topics you're interested in:
+ 1. AI & Machine Learning
+ 2. Software Development / Programming
+ 3. Cloud & DevOps (AWS, Azure, GCP)
+...
+
+Enter numbers (comma-separated): 1,2,5
+
+Assign priority to your selected topics:
+HIGH priority (enter numbers): 1
+MEDIUM priority (enter numbers): 2
+LOW priority (enter numbers): 5
+
+Preferences saved!
+```
+
+### Reset All Preferences
+```bash
+uv run python -m src.main --reset-preferences
+```
+Clears all user preferences and article feedback. Use this to start fresh.
+
+---
+
+## Output Examples
 
 ### Normal Processing
 ```
@@ -55,7 +103,6 @@ uv run python -m src.main --max-emails 200 --verbose
 ======================================================================
 
 Processing up to 50 new emails...
-This may take a few moments...
 
 ======================================================================
   Processing Complete!
@@ -76,17 +123,12 @@ This may take a few moments...
   Recent newsletters:
     - newsletter@techcrunch.com
       TechCrunch Daily: AI Startups Raise $2B
-    - news@axios.com
-      Axios Tech: Latest in Silicon Valley
-    - digest@aiweekly.co
-      AI Weekly: Top 5 Developments This Week
 ```
 
 ### Dry Run Mode
 ```
 ======================================================================
-  Newsletter Monitor - AI-Powered Gmail Newsletter Detection
-  Powered by Gemini 2.0 Flash
+  Newsletter Monitor
 ======================================================================
 
 [DRY RUN MODE] Connection successful. No emails processed.
@@ -98,49 +140,84 @@ This may take a few moments...
   Last check:               2026-02-02 08:00:00
 ```
 
+---
+
+## Command Options
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--max-emails N` | Maximum emails to process | 1 |
+| `--dry-run` | Test connection only | - |
+| `--stats` | Show statistics only | - |
+| `--verbose` / `-v` | Enable DEBUG logging | - |
+| `--onboarding` | Set up user preferences | - |
+| `--reset-preferences` | Clear all user data | - |
+| `--help` / `-h` | Show help message | - |
+
+---
+
 ## Exit Codes
 
-- `0` - Success
-- `1` - Error (invalid input, connection failure, etc.)
+| Code | Meaning |
+|------|---------|
+| `0` | Success |
+| `1` | Error (invalid input, connection failure, etc.) |
+
+---
 
 ## Troubleshooting
 
-### "Failed to connect to Gmail"
-- Check that EMAIL_ADDRESS and EMAIL_PASSWORD are set in `.env`
-- Verify you're using an app password (not your regular Gmail password)
-- Ensure 2FA is enabled on your Google account
+### Connection Issues
 
-### "API quota exceeded"
-- The free tier has 1,500 requests/day
-- Wait for quota to reset (daily)
-- Consider reducing `--max-emails` value
+**"Failed to connect to Gmail"**
+- Check EMAIL_ADDRESS and EMAIL_PASSWORD in `.env`
+- Use app password (not regular Gmail password)
+- Ensure 2FA is enabled
 
-### "Invalid input: max_emails must be positive"
-- Ensure `--max-emails` is a positive integer
-- Example: `--max-emails 50` (not `--max-emails -1`)
+### API Issues
 
-## Integration with Cron/Scheduled Tasks
+**"API quota exceeded"**
+- Free tier: 1,500 requests/day
+- Reduce `--max-emails` value
+- Wait for daily reset
 
-You can schedule the CLI to run automatically:
+### Input Validation
+
+**"Invalid input: max_emails must be positive"**
+- Use positive integer: `--max-emails 50`
+
+### Personalization Issues
+
+**"User profile not found"**
+- Run `--onboarding` first to set up preferences
+
+**Onboarding cancelled**
+- Press Ctrl+C to cancel gracefully
+- Run `--onboarding` again to restart
+
+---
+
+## Scheduling
 
 ### Linux/macOS (cron)
 ```bash
 # Run every hour
-0 * * * * cd /path/to/backend && uv run python -m src.main --max-emails 100
+0 * * * * cd /path/to/backend && uv run python -m src.main --max-emails 50
 ```
 
 ### Windows (Task Scheduler)
-Create a task that runs:
 ```
 Program: uv
-Arguments: run python -m src.main --max-emails 100
+Arguments: run python -m src.main --max-emails 50
 Start in: C:\path\to\backend
 ```
 
+---
+
 ## Tips
 
-1. **Start with dry-run** - Always test with `--dry-run` first to verify credentials
-2. **Use verbose for debugging** - Add `--verbose` if you encounter issues
-3. **Limit emails initially** - Start with `--max-emails 10` to avoid quota issues
-4. **Check stats regularly** - Use `--stats` to monitor growth without processing
-5. **Incremental processing** - The system automatically tracks the last check time, so running multiple times won't reprocess emails
+1. **Start with dry-run** - Verify credentials with `--dry-run` first
+2. **Use verbose for debugging** - Add `--verbose` when troubleshooting
+3. **Limit emails initially** - Use `--max-emails 10` to avoid quota issues
+4. **Set up preferences early** - Run `--onboarding` before processing many emails
+5. **Incremental processing** - System tracks last check time automatically
